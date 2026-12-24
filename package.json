@@ -8,11 +8,11 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "start": "node --env-file=.env server/index.js",
-    "migrate": "node --env-file=.env server/migrate.js",
-    "add-qr": "node --env-file=.env server/add-qr.js",
-    "seed": "node --env-file=.env server/seed.js",
-    "create-admin": "node --env-file=.env server/create-admin.js"
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "migrate": "node --env-file-if-exists=.env server/migrate.js",
+    "add-qr": "node --env-file-if-exists=.env server/add-qr.js",
+    "seed": "node --env-file-if-exists=.env server/seed.js",
+    "create-admin": "node --env-file-if-exists=.env server/create-admin.js"
   },
   "keywords": [],
   "author": "",
@@ -26,6 +26,6 @@
     "zod": "^4.6.7"
   },
   "engines": {
-    "node": ">=22"
+    "node": "22.x"
   }
 }

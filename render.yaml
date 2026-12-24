@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: newlands-cafe
+    runtime: node
+    region: singapore
+    plan: starter            # paid; stays awake so notification retries keep running
+    numInstances: 1          # live staff updates are held in memory
+    buildCommand: npm ci --omit=dev
+    preDeployCommand: npm run migrate
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: DATABASE_URL, sync: false }
+      - { key: DATABASE_CA, sync: false }
+      - { key: SUPABASE_URL, sync: false }
+      - { key: SUPABASE_PUBLISHABLE_KEY, sync: false }
+      - { key: SUPABASE_SECRET_KEY, sync: false }
+      - { key: TOKEN_SECRET, sync: false }
+      - { key: PUBLIC_URL, sync: false }
+      - { key: VAPID_PUBLIC_KEY, sync: false }
+      - { key: VAPID_PRIVATE_KEY, sync: false }
+      - { key: VAPID_SUBJECT, sync: false }
