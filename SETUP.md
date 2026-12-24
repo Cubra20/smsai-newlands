@@ -12,3 +12,8 @@ Tests (use an empty throwaway database, never the real one):
 
 Secrets: never commit `.env`. To rotate, change the database password or keys in Supabase, update `.env`, restart.
 Changing TOKEN_SECRET only affects retries of earlier checkouts; existing tracking links keep working.
+
+## Phase 3: customer ordering
+Run `npm run migrate`, then `npm run add-qr -- "Counter" https://your-site` and put the printed URL into any QR generator.
+Opening-hours blocking is off. To turn it on (Supabase SQL editor): `update shops set enforce_hours=true;`
+The hours are in the `shops` table. To test on a phone before deploying, use the computer's network address (same Wi-Fi) instead of localhost.

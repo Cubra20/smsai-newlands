@@ -1,0 +1,130 @@
+// Customer pages: menu, My Order, checkout and contact form. Prices shown here are estimates; the server decides.
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const peso = n => '₱' + Number(n).toLocaleString('en-PH');
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const qr = new URLSearchParams(location.search).get('qr');
+if (qr) keep('nl-qr', qr);
+let menu = [], shop = {}, cart = load('nl-cart', []), cat = '', full = false, adding, sending = false, timer;
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(timer); timer = setTimeout(() => t.style.display = 'none', 4000); }
+async function api(url, body, headers = {}) {
+  const r = await fetch(url, body && { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: r.status });
+  return data;
+}
+
+const product = id => menu.find(p => p.id === id);
+const chosen = l => product(l.productId).modifierGroups.flatMap(g => g.options).filter(o => l.options.includes(o.id));
+const unit = l => Number(product(l.productId).price) + chosen(l).reduce((s, o) => s + Number(o.price), 0);
+
+function picture(p) {
+  const dir = `images/${p.category === 'Meals' ? 'meal' : p.category.toLowerCase()} collections/`, name = p.name.toLowerCase();
+  const names = [...new Set([name, name.replace(/ (latte|frappe|fizz)$/, '')])];
+  const list = names.flatMap(n => ['jpg', 'png', 'jpeg', 'webp'].flatMap(x => [`${n}.${x}`, `${n}.${x}.${x}`])).map(f => encodeURI(dir + f));
+  if (p.image_path) list.unshift(p.image_path);
+  return `<img src="${esc(list[0])}" data-next="${esc(JSON.stringify(list.slice(1)))}" alt="${esc(p.name)}">`;
+}
+// A missing picture tries the next file name, then the logo.
+document.addEventListener('error', e => {
+  const im = e.target; if (!im.dataset?.next) return;
+  const list = JSON.parse(im.dataset.next), next = list.shift();
+  if (next) im.dataset.next = JSON.stringify(list); else { delete im.dataset.next; im.className = 'def'; }
+  im.src = next || 'images/logo.png.png';
+}, true);
+
+function renderCart() {
+  $('#count').textContent = cart.reduce((s, l) => s + l.quantity, 0);
+  $('#cart').innerHTML = cart.map((l, i) => `<div class="line"><div>${esc(product(l.productId).name)}<small>${esc([...chosen(l).map(o => o.name), l.note].filter(Boolean).join(', '))} · ${peso(unit(l))}</small></div>
+    <div class="qty"><button data-act="dec" data-i="${i}" aria-label="Fewer">−</button>${l.quantity}<button data-act="inc" data-i="${i}" aria-label="More">+</button></div></div>`).join('') || '<p><small>Your order is empty.</small></p>';
+  $('#ctotal').textContent = peso(cart.reduce((s, l) => s + unit(l) * l.quantity, 0));
+  keep('nl-cart', cart);
+}
+
+function renderMenu() {
+  if (!$('#items')) return;
+  const q = $('#q').value.trim().toLowerCase();
+  const list = menu.filter(p => q ? `${p.name} ${p.category}`.toLowerCase().includes(q) : p.category === cat);
+  $('#items').classList.toggle('grid', full || !!q);
+  $('#tabs').innerHTML = [...new Set(menu.map(p => p.category))].map(c => `<button data-act="cat" data-v="${esc(c)}" class="${!q && c === cat ? 'on' : ''}">${esc(c)}</button>`).join('');
+  $('#items').innerHTML = list.map(p => `<article class="card ${p.available ? '' : 'out'}">${picture(p)}${p.available ? '' : '<span class="badge">Sold out</span>'}
+    <div class="glass"><small>${esc(p.category)}</small><h4>${esc(p.name)}</h4><small>${esc(p.description)}</small><span>${peso(p.price)}</span>
+    <button class="plus" data-act="add" data-id="${p.id}" aria-label="Add ${esc(p.name)}" ${p.available ? '' : 'disabled'}>+</button></div></article>`).join('') || '<p class="note">No items found.</p>';
+}
+
+function openAdd(p) {
+  adding = p; $('#dt').textContent = p.name;
+  $('#db').innerHTML = p.modifierGroups.map(g => {
+    const one = g.min === 1 && g.max === 1;
+    return `<label>${esc(g.name.replace(/ \(.*\)/, ''))}</label>` + g.options.map((o, i) => `<label><input type="${one ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${one && !i ? 'checked' : ''}>${esc(o.name)}${Number(o.price) ? ' +' + peso(o.price) : ''}</label>`).join('');
+  }).join('') + '<label for="iq">Quantity</label><input id="iq" type="number" min="1" max="20" value="1"><label for="in">Special instructions</label><input id="in" maxlength="100">';
+  $('#dlg').showModal();
+}
+
+async function place() {
+  if (sending) return;
+  if (!cart.length) return toast('Add something to your order first');
+  const mobile = $('#cmobile').value.replace(/[\s-]/g, '');
+  if (mobile && !/^(\+63|0)9\d{9}$/.test(mobile)) return toast('Enter a mobile number like 09171234567, or leave it empty');
+  const body = { qr: load('nl-qr', null), name: $('#cname').value.trim() || null, mobile: mobile || null, orderType: $('#ctype').value, items: cart };
+  // The same order keeps the same key, so a retry cannot create a second order.
+  let pending = load('nl-pending', {});
+  if (pending.body !== JSON.stringify(body)) pending = { key: crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)), body: JSON.stringify(body) };
+  keep('nl-pending', pending);
+  sending = true; $('#place').disabled = true;
+  try {
+    const out = await api('/api/shops/1/orders', body, { 'Idempotency-Key': pending.key });
+    cart = []; keep('nl-cart', cart); keep('nl-pending', {}); keep('nl-last', out.token);
+    location.href = 'track.html#' + out.token;
+  } catch (e) { if (/QR code/.test(e.message)) keep('nl-qr', null); toast(e.message); sending = false; $('#place').disabled = false; }
+}
+
+document.body.insertAdjacentHTML('beforeend', `<div id="scrim" data-act="drawer"></div>
+  <aside id="drawer" aria-label="My order"><div class="dh"><h3>My Order</h3><button class="ghost" data-act="drawer">Close</button></div><div id="cart"></div>
+  <label for="cname">Name (optional)</label><input id="cname" maxlength="40"><label for="cmobile">Mobile (optional)</label><input id="cmobile" type="tel" maxlength="16">
+  <label for="ctype">Order type</label><select id="ctype"></select><p><small id="terms"></small></p>
+  <div class="total"><span>Estimated total</span><span id="ctotal"></span></div><button id="place" class="pill dark wide" data-act="place">Place order</button>
+  ${load('nl-last') ? `<p><a href="track.html#${esc(load('nl-last'))}">View my last order</a></p>` : ''}</aside><div id="toast" role="status"></div>`);
+
+const acts = {
+  drawer: () => document.body.classList.toggle('drawer-open'),
+  inc: b => { const l = cart[b.dataset.i]; if (l.quantity < 20) l.quantity++; renderCart(); },
+  dec: b => { if (!--cart[b.dataset.i].quantity) cart.splice(b.dataset.i, 1); renderCart(); },
+  cat: b => { cat = b.dataset.v; $('#q').value = ''; renderMenu(); },
+  add: b => openAdd(product(+b.dataset.id)),
+  full: b => { full = !full; b.textContent = full ? 'Show less' : 'View Full Menu'; renderMenu(); },
+  prev: () => $('#items').scrollBy({ left: -460, behavior: 'smooth' }),
+  next: () => $('#items').scrollBy({ left: 460, behavior: 'smooth' }),
+  place
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) acts[b.dataset.act]?.(b); });
+$('#q')?.addEventListener('input', renderMenu);
+$('#dlg')?.addEventListener('close', () => {
+  if ($('#dlg').returnValue !== 'ok') return;
+  const options = [...$('#db').querySelectorAll('input:checked')].map(x => +x.value);
+  const quantity = Math.min(20, Math.max(1, Math.floor(+$('#iq').value) || 1));
+  cart.push({ productId: adding.id, quantity, options, note: $('#in').value.trim() });
+  $('#dlg').returnValue = ''; renderCart(); toast(adding.name + ' added to My Order');
+});
+$('#cform')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  try { await api('/api/messages', { name: $('#cn').value, email: $('#ce').value, body: $('#cm').value }); e.target.reset(); toast('Message sent. Thank you!'); }
+  catch (err) { toast(err.message); }
+});
+if (document.body.dataset.page === 'home') {
+  const solid = () => $('#nav').classList.toggle('solid', scrollY > 40);
+  addEventListener('scroll', solid, { passive: true }); solid();
+}
+
+api('/api/shops/1/menu').then(d => {
+  menu = d.products; shop = d.shop; cat = menu[0]?.category;
+  cart = cart.filter(l => product(l.productId));
+  $('#ctype').innerHTML = shop.orderTypes.map(t => `<option value="${t}">${t === 'dine_in' ? 'Dine in' : 'Pickup'}</option>`).join('');
+  $('#terms').textContent = shop.pickupNote + (shop.prepMinutes ? ` About ${shop.prepMinutes} minutes.` : '');
+  renderCart(); renderMenu();
+}).catch(() => {
+  $('#place').disabled = true;
+  if ($('#items')) $('#items').innerHTML = '<p class="note">The menu is unavailable right now. Please reload or order at the counter.</p>';
+});

@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.js",
     "start": "node --env-file=.env server/index.js",
     "migrate": "node --env-file=.env server/migrate.js",
+    "add-qr": "node --env-file=.env server/add-qr.js",
     "seed": "node --env-file=.env server/seed.js",
     "create-admin": "node --env-file=.env server/create-admin.js"
   },
