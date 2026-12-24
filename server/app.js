@@ -35,7 +35,13 @@ async function supabaseLogin(email, password) {
   return r.ok ? (await r.json()).user.id : null;
 }
 
-module.exports = function createApp({ login = supabaseLogin } = {}) {
+// Secret-key calls (server only). New-style keys go in the apikey header alone.
+const supabase = (url, o = {}) => {
+  if (!process.env.SUPABASE_SECRET_KEY) throw fail(503, 'SUPABASE_SECRET_KEY is not set on the server');
+  return fetch(process.env.SUPABASE_URL + url, { ...o, headers: { ...o.headers, apikey: process.env.SUPABASE_SECRET_KEY }, signal: AbortSignal.timeout(15000) });
+};
+
+module.exports = function createApp({ login = supabaseLogin, supa = supabase } = {}) {
   const app = express();
   // Live staff updates. Held in memory, so run one server instance; screens also poll as a fallback.
   const screens = new Set();
@@ -46,7 +52,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
   // CSRF defence in addition to the SameSite cookie.
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) return next(fail(415, 'Send JSON'));
+    if (!['GET', 'HEAD'].includes(req.method) && !req.is(['application/json', 'image/jpeg', 'image/png', 'image/webp'])) return next(fail(415, 'Send JSON'));
     next();
   });
   const auth = (...roles) => async (req, res, next) => {
@@ -162,6 +168,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
       : `insert into ${table}(${cols}) values(${cols.map((_, i) => '$' + (i + 1))}) returning *`;
     res.status(rowId ? 200 : 201).json((await pool.query(sql, rowId ? [...vals, rowId] : vals)).rows[0]);
   };
+  require('./admin')(app, auth, supa);
   app.post('/api/admin/:table', boss, save);
   app.patch('/api/admin/:table/:id', boss, save);
   app.put('/api/admin/products/:id/modifier-groups/:group', boss, async (req, res) => {
@@ -173,7 +180,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'staff.js', 'shop.js', 'track.html'])
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'staff.js', 'shop.js', 'track.html'])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 
