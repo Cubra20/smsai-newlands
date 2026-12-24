@@ -22,3 +22,9 @@ The hours are in the `shops` table. To test on a phone before deploying, use the
 Open `/manage.html` and sign in with a staff account. Roles: staff handle orders; managers and admins can also cancel and change stock.
 Add accounts as in step 4: `npm run create-admin -- <uuid> <email> "<name>" staff`.
 Turn sound on after each page load (browsers require a click). The old PIN and `script.js` are no longer used.
+
+## Phase 5: notifications
+Run `npm run migrate`. Then `npx web-push generate-vapid-keys`, put both keys and a contact `mailto:` in `.env`, restart.
+Browser notifications need HTTPS (localhost also works); over a plain network address only the on-page alert works.
+iPhone and iPad offer them only to Home Screen web apps, which this site is not set up as: keep the tracking page open.
+Delivery results are in the `notification_outbox` table. "sent" means the push service accepted it, not that it was seen.

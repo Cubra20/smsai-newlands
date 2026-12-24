@@ -88,6 +88,19 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
     res.json(o);
   });
 
+  app.get('/api/push-key', (req, res) => res.json({ key: require('./notify').configured() ? process.env.VAPID_PUBLIC_KEY : null }));
+  // The server will POST to this address, so only real browser push services are accepted.
+  const PUSH_HOST = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.push\.apple\.com|[\w-]+\.notify\.windows\.com)$/;
+  app.post('/api/track/push', limit(20, 10), async (req, res) => {
+    const s = z.object({ endpoint: z.string().url().max(1000).refine(u => { const x = new URL(u); return x.protocol === 'https:' && !x.port && PUSH_HOST.test(x.hostname); }),
+      keys: z.object({ p256dh: text(200), auth: text(100) }) }).parse(req.body);
+    const o = (await pool.query('select id from orders where token_hash=$1', [sha(req.get('X-Tracking-Token') || '')])).rows[0];
+    if (!o) throw fail(404, 'Order not found');
+    if ((await pool.query('select count(*)::int n from push_subscriptions where order_id=$1 and endpoint<>$2', [o.id, s.endpoint])).rows[0].n >= 3) throw fail(409, 'Too many devices for this order');
+    await pool.query('insert into push_subscriptions values($1,$2,$3,$4) on conflict(order_id,endpoint) do update set p256dh=$3,auth=$4', [o.id, s.endpoint, s.keys.p256dh, s.keys.auth]);
+    res.status(201).json({ ok: true });
+  });
+
   app.post('/api/messages', limit(5, 10), async (req, res) => {
     const m = z.object({ name: text(40), email: z.string().email().max(120), body: text(400) }).strict().parse(req.body);
     await pool.query('insert into messages(shop_id,name,email,body) values(1,$1,$2,$3)', [m.name, m.email, m.body]);
@@ -160,7 +173,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'staff.js', 'shop.js', 'track.html'])
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'staff.js', 'shop.js', 'track.html'])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 

@@ -56,4 +56,20 @@ test('order flow', async t => {
   await to('completed');
   assert.match(Buffer.from((await reader.read()).value).toString(), /changed/);
   await reader.cancel();
+
+  const { runOnce } = require('../server/notify');
+  await pool.query("update orders set status='ready' where id=$1", [oid]);
+  const push = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'k', auth: 'a' } };
+  const header = { 'X-Tracking-Token': a.body.token };
+  assert.equal((await call('POST', '/api/track/push', { ...push, endpoint: 'https://localhost/x' }, header)).status, 400, 'unknown push host');
+  assert.equal((await call('POST', '/api/track/push', push, header)).status, 201);
+  const row = async () => (await pool.query('select status,attempts from notification_outbox where order_id=$1', [oid])).rows[0];
+  await runOnce(async () => { throw new Error('down'); });
+  assert.deepEqual(await row(), { status: 'pending', attempts: 1 });
+  assert.equal(await runOnce(async () => {}), false, 'waits before retrying');
+  await pool.query('update notification_outbox set next_attempt_at=now()');
+  let payload;
+  await runOnce(async (s, p) => { payload = JSON.parse(p); });
+  assert.equal(payload.url, '/track.html#' + a.body.token);
+  assert.equal((await row()).status, 'sent');
 });
