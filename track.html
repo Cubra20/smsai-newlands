@@ -10,6 +10,8 @@
 <main style="max-width:480px;margin:auto;padding:1.5rem">
   <p class="eyebrow">Newland’s Café</p>
   <div id="view" aria-live="polite"><p>Loading your order…</p></div>
+  <p><button class="pill dark" id="alertme" hidden>Alert me when it’s ready</button></p>
+  <p id="hint" role="status"></p>
   <p id="net" role="status"></p>
   <p><small>Keep this page’s link to check your order again.</small></p>
   <p><a href="menu.html">Back to the menu</a></p>
@@ -18,7 +20,30 @@
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const STEPS = { awaiting_confirmation: 'Awaiting staff confirmation', confirmed: 'Confirmed', preparing: 'Preparing', ready: 'Ready for pickup', completed: 'Completed' };
 const view = document.getElementById('view'), net = document.getElementById('net');
-let last, timer;
+let last, timer, audio, was;
+const button = document.getElementById('alertme'), hint = document.getElementById('hint');
+function ring() {
+  document.title = 'READY! · Newland’s Café';
+  navigator.vibrate?.([300, 150, 300]);
+  if (audio) [0, .4, .8].forEach(t => { const o = audio.createOscillator(); o.frequency.value = 880; o.connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .25); });
+}
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  audio = new AudioContext();
+  const open = 'Keep this page open: it will alert you here.';
+  try {
+    const { key } = await (await fetch('/api/push-key')).json();
+    if (!key || !('serviceWorker' in navigator) || !('PushManager' in window)) { hint.textContent = open; return; }
+    if (await Notification.requestPermission() !== 'granted') { hint.textContent = 'Notifications are blocked. ' + open; return; }
+    await navigator.serviceWorker.register('sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+    const r = await fetch('/api/track/push', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Tracking-Token': location.hash.slice(1) }, body: JSON.stringify(sub) });
+    if (!r.ok) throw 0;
+    hint.textContent = 'Notifications are on for this order. You can also keep this page open.';
+  } catch { hint.textContent = 'Could not turn on notifications. ' + open; button.disabled = false; }
+});
 async function check() {
   clearTimeout(timer);
   let again = true;
@@ -30,6 +55,9 @@ async function check() {
       const o = await r.json(), now = JSON.stringify(o), stopped = ['rejected', 'cancelled'].includes(o.status);
       again = !stopped && o.status !== 'completed';
       net.textContent = '';
+      if (o.status === 'ready' && was !== 'ready') ring();
+      was = o.status;
+      button.hidden = stopped || o.status === 'ready' || o.status === 'completed';
       if (now !== last) {
         last = now;
         const at = Object.keys(STEPS).indexOf(o.status);

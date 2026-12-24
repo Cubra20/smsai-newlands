@@ -74,11 +74,11 @@ async function setStatus(user, id, status, reason) {
     }
     await c.query('update orders set status=$2 where id=$1', [id, status]);
     await c.query('insert into order_status_history(order_id,status,actor,reason) values($1,$2,$3,$4)', [id, status, user.id, reason]);
-    if (status === 'ready') await c.query("insert into notification_outbox(order_id,event) values($1,'ready_for_pickup') on conflict do nothing", [id]);
+    if (status === 'ready') await c.query("insert into notification_outbox(order_id,event,channel) values($1,'ready_for_pickup','push') on conflict do nothing", [id]);
     return { status };
   });
 }
 
 const ITEMS = `(select json_agg(json_build_object('name',i.name,'quantity',i.quantity,'unitPrice',i.unit_price,'lineTotal',i.line_total,'note',i.note,
   'options',(select coalesce(json_agg(m.name),'[]') from order_item_modifiers m where m.order_item_id=i.id))) from order_items i where i.order_id=o.id) items`;
-module.exports = { createOrder, setStatus, ITEMS, sha, fail };
+module.exports = { createOrder, setStatus, ITEMS, sha, fail, tokenFor };
