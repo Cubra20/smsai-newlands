@@ -9,7 +9,9 @@ const tokenFor = id => crypto.createHmac('sha256', process.env.TOKEN_SECRET).upd
 async function createOrder(shopId, key, body) {
   const hash = sha(JSON.stringify(body));
   return tx(async c => {
-    const shop = (await c.query('select * from shops where id=$1', [shopId])).rows[0];
+    const shop = (await c.query(`select *, (now() at time zone timezone)::time between
+      case when extract(isodow from now() at time zone timezone)<6 then weekday_open else weekend_open end and
+      case when extract(isodow from now() at time zone timezone)<6 then weekday_close else weekend_close end as is_open from shops where id=$1`, [shopId])).rows[0];
     if (!shop) throw fail(404, 'Shop not found');
     // This row lock makes orders for one shop and day queue up, so numbers and retries are race-free.
     const q = (await c.query(`insert into queue_counters values($1,(now() at time zone $2)::date,1)
@@ -20,6 +22,10 @@ async function createOrder(shopId, key, body) {
       await c.query('update queue_counters set last_no=last_no-1 where shop_id=$1 and business_date=$2', [shopId, q.d]);
       return { queueNumber: old.queue_number, total: old.total, token: tokenFor(old.id), duplicate: true };
     }
+    if (shop.enforce_hours && !shop.is_open) throw fail(409, 'The shop is closed right now');
+    if (!shop.order_types.includes(body.orderType)) throw fail(400, 'That order type is not offered');
+    const point = body.qr && (await c.query('select label from shop_qr_codes where code=$1 and shop_id=$2 and active', [body.qr, shopId])).rows[0];
+    if (body.qr && !point) throw fail(400, 'This QR code is no longer valid. Please ask at the counter.');
     const lines = []; let total = 0;
     // Sorted so two orders always lock products in the same order.
     for (const it of [...body.items].sort((a, b) => a.productId - b.productId)) {
@@ -36,15 +42,15 @@ async function createOrder(shopId, key, body) {
       }
       const unit = cents(p.price) + chosen.reduce((s, o) => s + cents(o.price), 0);
       total += unit * it.quantity;
-      lines.push({ id: it.productId, name: p.name, unit, qty: it.quantity, chosen });
+      lines.push({ id: it.productId, name: p.name, unit, qty: it.quantity, chosen, note: it.note });
     }
     const number = shop.queue_prefix + String(q.n).padStart(3, '0');
     const id = crypto.randomUUID(), token = tokenFor(id);
-    await c.query(`insert into orders(id,shop_id,business_date,queue_number,customer_name,mobile,order_type,note,total,token_hash,idempotency_key,request_hash)
-      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [id, shopId, q.d, number, body.name, body.mobile, body.orderType, body.note, total / 100, sha(token), key, hash]);
+    await c.query(`insert into orders(id,shop_id,business_date,queue_number,customer_name,mobile,order_type,note,total,token_hash,idempotency_key,request_hash,point_label)
+      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [id, shopId, q.d, number, body.name, body.mobile, body.orderType, body.note, total / 100, sha(token), key, hash, point?.label]);
     for (const l of lines) {
-      const item = (await c.query('insert into order_items(order_id,product_id,name,unit_price,quantity,line_total) values($1,$2,$3,$4,$5,$6) returning id',
-        [id, l.id, l.name, l.unit / 100, l.qty, l.unit * l.qty / 100])).rows[0];
+      const item = (await c.query('insert into order_items(order_id,product_id,name,unit_price,quantity,line_total,note) values($1,$2,$3,$4,$5,$6,$7) returning id',
+        [id, l.id, l.name, l.unit / 100, l.qty, l.unit * l.qty / 100, l.note])).rows[0];
       for (const o of l.chosen) await c.query('insert into order_item_modifiers(order_item_id,name,price) values($1,$2,$3)', [item.id, o.name, o.price]);
     }
     await c.query("insert into order_status_history(order_id,status) values($1,'awaiting_confirmation')", [id]);
@@ -73,6 +79,6 @@ async function setStatus(user, id, status, reason) {
   });
 }
 
-const ITEMS = `(select json_agg(json_build_object('name',i.name,'quantity',i.quantity,'unitPrice',i.unit_price,'lineTotal',i.line_total,
+const ITEMS = `(select json_agg(json_build_object('name',i.name,'quantity',i.quantity,'unitPrice',i.unit_price,'lineTotal',i.line_total,'note',i.note,
   'options',(select coalesce(json_agg(m.name),'[]') from order_item_modifiers m where m.order_item_id=i.id))) from order_items i where i.order_id=o.id) items`;
 module.exports = { createOrder, setStatus, ITEMS, sha, fail };

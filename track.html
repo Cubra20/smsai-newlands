@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Your Order · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main style="max-width:480px;margin:auto;padding:1.5rem">
+  <p class="eyebrow">Newland’s Café</p>
+  <div id="view" aria-live="polite"><p>Loading your order…</p></div>
+  <p id="net" role="status"></p>
+  <p><small>Keep this page’s link to check your order again.</small></p>
+  <p><a href="menu.html">Back to the menu</a></p>
+</main>
+<script>
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const STEPS = { awaiting_confirmation: 'Awaiting staff confirmation', confirmed: 'Confirmed', preparing: 'Preparing', ready: 'Ready for pickup', completed: 'Completed' };
+const view = document.getElementById('view'), net = document.getElementById('net');
+let last, timer;
+async function check() {
+  clearTimeout(timer);
+  let again = true;
+  try {
+    const r = await fetch('/api/track', { headers: { 'X-Tracking-Token': location.hash.slice(1) } });
+    if (r.status === 404) { view.textContent = 'We could not find that order. Check your link or ask at the counter.'; again = false; }
+    else {
+      if (!r.ok) throw 0;
+      const o = await r.json(), now = JSON.stringify(o), stopped = ['rejected', 'cancelled'].includes(o.status);
+      again = !stopped && o.status !== 'completed';
+      net.textContent = '';
+      if (now !== last) {
+        last = now;
+        const at = Object.keys(STEPS).indexOf(o.status);
+        view.innerHTML = `<h1 style="font-size:5rem">${esc(o.queueNumber)}</h1><p>${o.orderType === 'dine_in' ? 'Dine in' : 'Pickup'}${o.point ? ' · ' + esc(o.point) : ''}</p>`
+          + (stopped ? `<h2>Order ${o.status}</h2><p>${esc(o.reason || 'Please ask at the counter.')}</p>`
+            : (o.status === 'ready' ? `<h2 role="alert">READY FOR PICKUP</h2><p>${esc(o.pickupNote)}</p>` : '')
+              + '<ol>' + Object.values(STEPS).map((s, i) => `<li ${i === at ? 'aria-current="step"><b>' + s + '</b>' : '>' + s}</li>`).join('') + '</ol>')
+          + o.items.map(i => `<div class="line"><div>${i.quantity} × ${esc(i.name)}<small>${esc([...i.options, i.note].filter(Boolean).join(', '))}</small></div><span>₱${Number(i.lineTotal)}</span></div>`).join('')
+          + `<div class="total"><span>Total</span><span>₱${Number(o.total)}</span></div>`;
+      }
+    }
+  } catch { net.textContent = 'Connection lost. Retrying…'; }
+  if (again) timer = setTimeout(check, 5000);
+}
+addEventListener('hashchange', check);
+check();
+</script>
+</body>
+</html>

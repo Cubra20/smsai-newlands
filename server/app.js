@@ -8,9 +8,9 @@ const { createOrder, setStatus, ITEMS, sha, fail } = require('./orders');
 
 const id = z.coerce.number().int().positive().max(2147483647);
 const text = max => z.string().trim().min(1).max(max);
-const Order = z.object({ name: text(40).nullable().default(null), mobile: z.string().regex(/^(\+63|0)9\d{9}$/).nullable().default(null),
+const Order = z.object({ qr: z.string().max(40).nullable().default(null), name: text(40).nullable().default(null), mobile: z.string().regex(/^(\+63|0)9\d{9}$/).nullable().default(null),
   orderType: z.enum(['pickup', 'dine_in']), note: z.string().trim().max(200).default(''),
-  items: z.array(z.object({ productId: id, quantity: z.number().int().min(1).max(20), options: z.array(id).max(10).default([]) }).strict()).min(1).max(20) }).strict();
+  items: z.array(z.object({ productId: id, quantity: z.number().int().min(1).max(20), options: z.array(id).max(10).default([]), note: z.string().trim().max(100).default('') }).strict()).min(1).max(20) }).strict();
 const money = z.number().min(0).max(100000).multipleOf(0.01);
 const count = z.number().int().min(0).max(100000);
 // Tables managers may edit. Only the listed columns can be written.
@@ -58,7 +58,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
 
   app.get('/api/shops/:shop/menu', async (req, res) => {
     const shop = id.parse(req.params.shop);
-    const info = (await pool.query('select name,currency from shops where id=$1', [shop])).rows[0];
+    const info = (await pool.query(`select name,currency,order_types "orderTypes",pickup_note "pickupNote",prep_minutes "prepMinutes" from shops where id=$1`, [shop])).rows[0];
     if (!info) throw fail(404, 'Shop not found');
     const { rows } = await pool.query(`select p.id,c.name category,p.name,p.description,p.price,p.image_path,(p.available and p.stock>0) available,
       (select coalesce(json_agg(json_build_object('id',g.id,'name',g.name,'min',g.min_select,'max',g.max_select,'options',
@@ -76,7 +76,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
 
   // The token travels in a header so it does not end up in server access logs.
   app.get('/api/track', limit(120, 1), async (req, res) => {
-    const o = (await pool.query(`select queue_number "queueNumber",status,order_type "orderType",total,created_at "createdAt",
+    const o = (await pool.query(`select queue_number "queueNumber",point_label "point",(select pickup_note from shops s where s.id=o.shop_id) "pickupNote",status,order_type "orderType",total,created_at "createdAt",
       (select reason from order_status_history h where h.order_id=o.id and h.status in('rejected','cancelled') limit 1) reason, ${ITEMS}
       from orders o where token_hash=$1`, [sha(req.get('X-Tracking-Token') || '')])).rows[0];
     if (!o) throw fail(404, 'Order not found');
@@ -106,7 +106,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
   });
   app.get('/api/staff/me', auth(), (req, res) => res.json({ name: req.user.name, role: req.user.role }));
   app.get('/api/staff/orders', auth(), async (req, res) => {
-    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
+    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
       from orders o where shop_id=$1 and (status not in('completed','rejected','cancelled') or created_at>now()-interval '24 hours') order by created_at limit 300`, [req.user.shop_id]);
     res.json(rows);
   });
@@ -144,7 +144,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'script.js'])
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'script.js', 'shop.js', 'track.html'])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 

@@ -46,4 +46,8 @@ test('order flow', async t => {
   assert.equal((await pool.query('select count(*)::int n from notification_outbox where order_id=$1', [oid])).rows[0].n, 1);
   assert.equal((await track()).body.status, 'ready');
   assert.equal((await call('GET', '/.env')).status, 404);
+  assert.equal((await order({ ...body, qr: 'fake' })).status, 400, 'bad QR');
+  await pool.query("update shops set enforce_hours=true, weekday_open='00:00', weekday_close='00:00', weekend_open='00:00', weekend_close='00:00'");
+  assert.equal((await order()).status, 409, 'closed');
+  assert.equal((await call('GET', '/shop.js')).status, 200);
 });
