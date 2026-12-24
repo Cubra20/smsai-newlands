@@ -1,0 +1,157 @@
+const express = require('express');
+const crypto = require('crypto');
+const path = require('path');
+const rateLimit = require('express-rate-limit');
+const { z } = require('zod');
+const { pool } = require('./db');
+const { createOrder, setStatus, ITEMS, sha, fail } = require('./orders');
+
+const id = z.coerce.number().int().positive().max(2147483647);
+const text = max => z.string().trim().min(1).max(max);
+const Order = z.object({ name: text(40).nullable().default(null), mobile: z.string().regex(/^(\+63|0)9\d{9}$/).nullable().default(null),
+  orderType: z.enum(['pickup', 'dine_in']), note: z.string().trim().max(200).default(''),
+  items: z.array(z.object({ productId: id, quantity: z.number().int().min(1).max(20), options: z.array(id).max(10).default([]) }).strict()).min(1).max(20) }).strict();
+const money = z.number().min(0).max(100000).multipleOf(0.01);
+const count = z.number().int().min(0).max(100000);
+// Tables managers may edit. Only the listed columns can be written.
+const EDIT = {
+  products: z.object({ category_id: id, name: text(60), description: z.string().max(300), price: money, stock: count, available: z.boolean(), archived: z.boolean() }),
+  categories: z.object({ name: text(40), position: count, archived: z.boolean() }),
+  modifier_groups: z.object({ name: text(40), min_select: count, max_select: count }),
+  modifier_options: z.object({ group_id: id, name: text(40), price: money, available: z.boolean() }),
+};
+// A referenced row must belong to the signed-in user's shop.
+const SCOPE = { categories: 'shop_id=$S', modifier_groups: 'shop_id=$S',
+  products: 'category_id in(select id from categories where shop_id=$S)', modifier_options: 'group_id in(select id from modifier_groups where shop_id=$S)' };
+const owns = async (table, rowId, shop) => {
+  if (!(await pool.query(`select 1 from ${table} where id=$1 and ${SCOPE[table].replace('$S', '$2')}`, [rowId, shop])).rowCount) throw fail(404, 'Not found');
+};
+
+// Server-side password check against Supabase Auth.
+async function supabaseLogin(email, password) {
+  const r = await fetch(`${process.env.SUPABASE_URL}/auth/v1/token?grant_type=password`, { method: 'POST',
+    headers: { apikey: process.env.SUPABASE_PUBLISHABLE_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+  if (r.status >= 500) throw fail(503, 'Sign-in service is unavailable');
+  return r.ok ? (await r.json()).user.id : null;
+}
+
+module.exports = function createApp({ login = supabaseLogin } = {}) {
+  const app = express();
+  app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
+  app.use(express.json({ limit: '20kb' }));
+  const limit = (max, minutes) => rateLimit({ windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false });
+  // CSRF defence in addition to the SameSite cookie.
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD'].includes(req.method) && !req.is('application/json')) return next(fail(415, 'Send JSON'));
+    next();
+  });
+  const auth = (...roles) => async (req, res, next) => {
+    const sid = /(?:^|; )sid=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+    req.user = sid && (await pool.query(`select u.id,u.shop_id,u.name,u.role from staff_sessions s join users u on u.id=s.user_id
+      where s.token_hash=$1 and s.expires_at>now() and u.active`, [sha(sid)])).rows[0];
+    if (!req.user) return next(fail(401, 'Please sign in'));
+    next(roles.length && !roles.includes(req.user.role) ? fail(403, 'Not allowed') : undefined);
+  };
+
+  app.get('/health', async (req, res) => { await pool.query('select 1'); res.json({ ok: true }); });
+
+  app.get('/api/shops/:shop/menu', async (req, res) => {
+    const shop = id.parse(req.params.shop);
+    const info = (await pool.query('select name,currency from shops where id=$1', [shop])).rows[0];
+    if (!info) throw fail(404, 'Shop not found');
+    const { rows } = await pool.query(`select p.id,c.name category,p.name,p.description,p.price,p.image_path,(p.available and p.stock>0) available,
+      (select coalesce(json_agg(json_build_object('id',g.id,'name',g.name,'min',g.min_select,'max',g.max_select,'options',
+        (select coalesce(json_agg(json_build_object('id',o.id,'name',o.name,'price',o.price) order by o.id),'[]') from modifier_options o where o.group_id=g.id and o.available)) order by g.id),'[]')
+        from product_modifier_groups pg join modifier_groups g on g.id=pg.group_id where pg.product_id=p.id) "modifierGroups"
+      from products p join categories c on c.id=p.category_id where c.shop_id=$1 and not p.archived and not c.archived order by c.position,p.id`, [shop]);
+    res.json({ shop: info, products: rows });
+  });
+
+  app.post('/api/shops/:shop/orders', limit(20, 10), async (req, res) => {
+    const key = z.string().uuid().parse(req.get('Idempotency-Key'));
+    const out = await createOrder(id.parse(req.params.shop), key, Order.parse(req.body));
+    res.status(out.duplicate ? 200 : 201).json(out);
+  });
+
+  // The token travels in a header so it does not end up in server access logs.
+  app.get('/api/track', limit(120, 1), async (req, res) => {
+    const o = (await pool.query(`select queue_number "queueNumber",status,order_type "orderType",total,created_at "createdAt",
+      (select reason from order_status_history h where h.order_id=o.id and h.status in('rejected','cancelled') limit 1) reason, ${ITEMS}
+      from orders o where token_hash=$1`, [sha(req.get('X-Tracking-Token') || '')])).rows[0];
+    if (!o) throw fail(404, 'Order not found');
+    res.json(o);
+  });
+
+  app.post('/api/messages', limit(5, 10), async (req, res) => {
+    const m = z.object({ name: text(40), email: z.string().email().max(120), body: text(400) }).strict().parse(req.body);
+    await pool.query('insert into messages(shop_id,name,email,body) values(1,$1,$2,$3)', [m.name, m.email, m.body]);
+    res.status(201).json({ ok: true });
+  });
+
+  app.post('/api/staff/login', limit(10, 15), async (req, res) => {
+    const b = z.object({ email: z.string().email(), password: z.string().min(1).max(200) }).parse(req.body);
+    const uid = await login(b.email, b.password);
+    const u = uid && (await pool.query('select id,name,role from users where id=$1 and active', [uid])).rows[0];
+    if (!u) throw fail(401, 'Wrong email or password');
+    const sid = crypto.randomBytes(32).toString('base64url');
+    await pool.query('delete from staff_sessions where expires_at<now()');
+    await pool.query("insert into staff_sessions values($1,$2,now()+interval '10 hours')", [sha(sid), u.id]);
+    res.cookie('sid', sid, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 36e6 });
+    res.json({ name: u.name, role: u.role });
+  });
+  app.post('/api/staff/logout', auth(), async (req, res) => {
+    await pool.query('delete from staff_sessions where token_hash=$1', [sha(/sid=([\w-]+)/.exec(req.headers.cookie)[1])]);
+    res.clearCookie('sid').json({ ok: true });
+  });
+  app.get('/api/staff/me', auth(), (req, res) => res.json({ name: req.user.name, role: req.user.role }));
+  app.get('/api/staff/orders', auth(), async (req, res) => {
+    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
+      from orders o where shop_id=$1 and (status not in('completed','rejected','cancelled') or created_at>now()-interval '24 hours') order by created_at limit 300`, [req.user.shop_id]);
+    res.json(rows);
+  });
+  app.patch('/api/staff/orders/:id/status', auth(), async (req, res) => {
+    const b = z.object({ status: z.enum(['confirmed', 'preparing', 'ready', 'completed', 'rejected', 'cancelled']), reason: text(200).nullable().default(null) }).parse(req.body);
+    res.json(await setStatus(req.user, z.string().uuid().parse(req.params.id), b.status, b.reason));
+  });
+  app.get('/api/staff/messages', auth(), async (req, res) =>
+    res.json((await pool.query('select * from messages where shop_id=$1 order by id desc limit 200', [req.user.shop_id])).rows));
+
+  const boss = auth('admin', 'manager');
+  const save = async (req, res) => {
+    const table = req.params.table, rowId = req.params.id && id.parse(req.params.id), shop = req.user.shop_id;
+    if (!Object.hasOwn(EDIT, table)) throw fail(404, 'Not found');
+    const data = (rowId ? EDIT[table].partial() : EDIT[table].partial({ description: true, stock: true, available: true, archived: true, position: true, min_select: true, max_select: true }))
+      .strict().parse(req.body);
+    if (rowId) await owns(table, rowId, shop);
+    if (data.category_id) await owns('categories', data.category_id, shop);
+    if (data.group_id) await owns('modifier_groups', data.group_id, shop);
+    if (!rowId && ['categories', 'modifier_groups'].includes(table)) data.shop_id = shop;
+    const cols = Object.keys(data), vals = Object.values(data);
+    if (!cols.length) throw fail(400, 'Nothing to change');
+    const sql = rowId ? `update ${table} set ${cols.map((c, i) => `${c}=$${i + 1}`)} where id=$${cols.length + 1} returning *`
+      : `insert into ${table}(${cols}) values(${cols.map((_, i) => '$' + (i + 1))}) returning *`;
+    res.status(rowId ? 200 : 201).json((await pool.query(sql, rowId ? [...vals, rowId] : vals)).rows[0]);
+  };
+  app.post('/api/admin/:table', boss, save);
+  app.patch('/api/admin/:table/:id', boss, save);
+  app.put('/api/admin/products/:id/modifier-groups/:group', boss, async (req, res) => {
+    const p = id.parse(req.params.id), g = id.parse(req.params.group);
+    await owns('products', p, req.user.shop_id); await owns('modifier_groups', g, req.user.shop_id);
+    await pool.query('insert into product_modifier_groups values($1,$2) on conflict do nothing', [p, g]);
+    res.json({ ok: true });
+  });
+
+  // Serve only the website's own files, never the project folder.
+  const root = path.join(__dirname, '..');
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'script.js'])
+    app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
+  app.use('/images', express.static(path.join(root, 'images')));
+
+  app.use((err, req, res, next) => {
+    const status = err instanceof z.ZodError ? 400 : err.status || (/^23/.test(err.code) ? 400 : 500);
+    if (status >= 500) console.error(JSON.stringify({ at: new Date(), path: req.path, error: err.message }));
+    res.status(status).json({ error: err instanceof z.ZodError ? 'Invalid request' : status >= 500 ? 'Service unavailable, please try again' : /^23/.test(err.code) ? 'Invalid data' : err.message });
+  });
+  return app;
+};

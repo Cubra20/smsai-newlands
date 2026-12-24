@@ -1,0 +1,1050 @@
+/* NEWLAND'S CAFE: style.css
+   Arranged per page: 1-6 are SHARED by every page, then one section per page (7 Home, 8 Menu, 9 Story, 10 Contact, 11 Manage).
+   Each section ends with its own phone-size rules (@media max-width:760px). */
+
+/* ==========================================================================
+   - BASE (every page)
+   Colors and fonts are CSS variables in :root: change the theme there.
+   ========================================================================== */
+:root{
+    --sand:#d8d0c2;
+    --paper:#efe9dd;
+    --brown:#8b5e4b;
+    --gold:#d49a3a;
+    --dark:#4a2808;
+    --or:#ff6a13;
+    --ink:#2b1a10;
+    --line:#c4b8a5;
+    --warn:#a63a2a;
+    --serif:"Instrument Serif",Georgia,serif;
+    --mono:"DM Mono",ui-monospace,Consolas,monospace;
+}
+*,*::before,*::after{
+    box-sizing:border-box;
+}
+
+@media(prefers-reduced-motion:no-preference){
+    html{
+        scroll-behavior:smooth;
+    }
+}
+body{
+    margin:0;
+    background:var(--sand);
+    color:var(--ink);
+    font:16px/1.5 Inter,system-ui,sans-serif;
+}
+h1,h2,h3,h4{
+    font-family:var(--serif);
+    font-weight:400;
+    margin:0;
+}
+button,input,select,textarea{
+    font:inherit;
+    color:inherit;
+}
+:focus-visible{
+    outline:3px solid var(--gold);
+    outline-offset:2px;
+}
+[hidden]{
+    display:none!important;
+}
+small{
+    color:#6b5a4a;
+}
+
+/* ==========================================================================
+   - SHARED: top bar (nav)
+   On Home it is see-through over the photo; other pages use .solid (added in the HTML, or by script.js after scrolling).
+   ========================================================================== */
+.nav{
+    position:fixed;
+    inset:0 0 auto;
+    z-index:30;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:1rem;
+    padding:.6rem 2rem;
+    color:#fff;
+    background:rgba(148, 83, 30, 0.63);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid rgba(255,255,255,.25);
+    transition:background .3s;
+    margin: 15px;
+    border-radius:30px;
+}
+.nav.solid{
+    background:var(--dark);
+}
+.brand{
+    display:flex;
+    align-items:center;
+    gap:.8rem;
+    color:inherit;
+    text-decoration:none;
+    font:1.9rem/1 var(--serif);
+}
+.brand img{
+    height:46px;
+    border-radius:8px;
+    transition:all .5s cubic-bezier(0.16,1,0.3,1);
+}
+.brand img:hover{
+    transform:scale(1.25);
+}
+.links{
+    display:flex;
+    gap:2.2rem;
+    font-family:var(--serif);
+    font-size:1.15rem;
+}
+.links a{
+    color:inherit;
+    text-decoration:none;
+    padding:.2rem 0;
+    border-bottom:1px solid transparent;
+}
+.links a.on,.links a:hover{
+    border-color:var(--gold);
+}
+.orderbtn{
+    background:none;
+    border:1px solid rgba(255,255,255,.6);
+    color:#fff;
+    border-radius:99px;
+    padding:.4rem 1rem;
+    font-family:var(--serif);
+    font-size:1.15rem;
+    cursor:pointer;
+}
+.orderbtn b{
+    background:var(--gold);
+    color:var(--dark);
+    border-radius:99px;
+    padding:0 .5rem;
+    margin-left:.3rem;
+    font:500 .85rem var(--mono);
+}
+.orderbtn:hover{
+    border-color:var(--gold);
+}
+
+/* phone size */
+@media(max-width:760px){
+    .nav{
+        flex-wrap:wrap;
+        padding:.6rem 1rem;
+    }
+    .links{
+        order:3;
+        width:100%;
+        gap:1.2rem;
+        overflow-x:auto;
+    }
+}
+
+/* ==========================================================================
+   - SHARED: buttons and small text
+   .pill = big rounded button, .ghost = small outline button.
+   ========================================================================== */
+.eyebrow{
+    font:100 var(--mono);
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    margin:0 0 .6rem;
+}
+.gold{
+    color:var(--gold);
+}
+.pill{
+    display:inline-block;
+    border:1px solid rgba(255,255,255,.7);
+    background:rgba(255,255,255,.18);
+    color:#fff;
+    border-radius:99px;
+    padding:.75rem 1.6rem;
+    cursor:pointer;
+    text-decoration:none;
+    transition:all .5s cubic-bezier(0.16,1,0.3,1);
+}
+.pill:hover{
+    background:var(--gold);
+    color:var(--dark);
+    font-size:1.05rem;
+    transform:scale(1.05);
+}
+.pill.dark{
+    background:var(--dark);
+    border-color:var(--dark);
+    transition:all .5s cubic-bezier(0.16,1,0.3,1);
+}
+.pill.dark:hover{
+    transform:scale(1.05);
+    color: white;
+}
+.pill.gold{
+    background:var(--gold);
+    border-color:var(--gold);
+    color:var(--dark);
+    font-weight:500;
+}
+.pill.out{
+    background:none;
+    border-color:var(--brown);
+    color:var(--brown);
+    font-family:var(--mono);
+}
+.pill.out:hover{
+    background:var(--brown);
+    color:#fff;
+    transform:scale(1.05);
+}
+.pill.wide{
+    width:100%;
+}
+.ghost{
+    background:none;
+    border:1px solid var(--line);
+    border-radius:99px;
+    padding:.35rem .9rem;
+    cursor:pointer;
+    transition:all .5s cubic-bezier(0.16,1,0.3,1);
+}
+.ghost:hover{
+    background:var(--gold);
+    color:var(--dark);
+    transform:scale(1.05);
+}
+
+/* ==========================================================================
+   - SHARED: forms and dialogs (pop-ups)
+   Used by the Menu size/add-ons dialog, the Manage modal, the My Order drawer and the Contact form.
+   ========================================================================== */
+label{
+    display:block;
+    margin:.7rem 0 .2rem;
+    font-weight:500;
+}
+input,select,textarea{
+    width:100%;
+    padding:.55rem .7rem;
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:#fbf8f2;
+}
+input:focus,select:focus,textarea:focus{
+    border-color:var(--brown);
+}
+input[type=radio],input[type=checkbox]{
+    width:auto;
+    margin-right:.5rem;
+}
+dialog{
+    border:0;
+    border-radius:24px;
+    background:var(--paper);
+    color:var(--ink);
+    width:min(420px,92%);
+    padding:1.4rem;
+}
+dialog::backdrop{
+    background:rgba(30,18,10,.55);
+}
+.acts{
+    display:flex;
+    gap:.6rem;
+    justify-content:flex-end;
+    margin-top:1.2rem;
+}
+.acts button{
+    border:0;
+    border-radius:99px;
+    padding:.6rem 1.2rem;
+    font:1.1rem var(--serif);
+    background:var(--brown);
+    color:#fff;
+    cursor:pointer;
+}
+
+/* Search box (Menu page and Manage > Menu and Stocks) */
+.search{
+    position:relative;
+    display:flex;
+}
+.container-input {
+  position: relative;
+}
+.input {
+  width: 150px;
+  padding: 10px 15px 10px 40px;
+  border-radius: 90px;
+  border: solid 1px #9e4c08;
+  transition: all .2s ease-in-out;
+  outline: none;
+  opacity: 0.8;
+}
+
+.container-input svg {
+  position: absolute;
+  top: 50%;
+  left: 15px;
+  transform: translate(0, -50%);
+}
+
+.input:focus {
+  opacity:1;
+  width: 350px;
+  border-color: #c25a04;
+  box-shadow: 0 0px 9px rgba(194, 104, 30, 0.541);
+}
+
+/* ==========================================================================
+   - SHARED: My Order drawer (added by script.js on every page)
+   ========================================================================== */
+#scrim{
+    position:fixed;
+    inset:0;
+    z-index:40;
+    background:rgba(30,18,10,.45);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .3s;
+}
+#drawer{
+    position:fixed;
+    top:0;
+    right:0;
+    z-index:50;
+    height:100%;
+    width:min(380px,100%);
+    background:linear-gradient(to bottom, rgba(182, 128, 12, 0.95), rgba(255, 255, 255, 0.85));
+    padding:1.2rem;
+    overflow-y:auto;
+    transform:translateX(105%);
+    transition:transform .35s ease;
+    margin:10px;
+    border-radius:24px 0 0 24px;
+}
+.drawer-open #scrim{
+    opacity:1;
+    pointer-events:auto;
+}
+.drawer-open #drawer{
+    transform:none;
+}
+.dh{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:.5rem;
+}
+.dh h3{
+    font-size:1.9rem;
+    color:white;
+}
+.line{
+    display:flex;
+    justify-content:space-between;
+    gap:.5rem;
+    padding:.6rem 0;
+    border-bottom:1px solid var(--line);
+}
+.line small{
+    display:block;
+}
+.qty{
+    display:flex;
+    align-items:center;
+    gap:.4rem;
+}
+.qty button{
+    width:1.9rem;
+    height:1.9rem;
+    border:1px solid var(--line);
+    background:none;
+    border-radius:50%;
+    cursor:pointer;
+}
+.total{
+    display:flex;
+    justify-content:space-between;
+    font:1.7rem var(--serif);
+    margin:1rem 0;
+}
+
+/* ==========================================================================
+   - SHARED: message box (toast) and footer
+   ========================================================================== */
+#toast{
+    position:fixed;
+    left:50%;
+    top:15%;
+    transform:translateX(-50%);
+    background:rgba(150, 72, 8, 0.808);
+    border:1px solid rgba(196, 136, 58, 0.562);
+    box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.678);
+    backdrop-filter:blur(10px);
+    color:#fff;
+    padding:.6rem 1.2rem;
+    border-radius:99px;
+    display:none;
+    z-index:60;
+}
+.sitefoot{
+    padding:1.2rem 6vw;
+    font-size:.85rem;
+    background:var(--dark);
+    color:#fff;
+}
+.sitefoot a{
+    color:inherit;
+}
+/*==========================================================================
+   6. SHARED: Loader and Page animation
+   ========================================================================== */
+/*Page animation*/
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ScaleIn {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(5);
+  }
+}
+/* ==========================================================================
+   - SHARED: Scroll-to-top button
+   ========================================================================== */
+
+/* ==========================================================================
+   - HOME PAGE (index.html)
+   Use images/hero.jpg.jpg; the colored layer on top keeps the text readable.
+   ========================================================================== */
+.hero{
+    position:relative;
+    padding:8rem 2rem 3rem 6vw;
+    color:#fff;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+    grid-gap:2rem;
+    align-items:flex-start;
+    justify-content:center;
+    align-content: center;
+    background:linear-gradient(90deg,rgba(226,128,36,.92),rgba(150,80,30,.55) 45%,rgba(30,18,10,.25)), url(images/hero.jpg.jpg) center/cover,#5a3414;
+    min-height:95vh;
+    animation: fadeSlideIn 0.8s ease-in-out forwards;
+}
+.hero-content{
+    max-width:90rem;
+}
+.hero h1{
+    font-size:clamp(3.8rem,11vw,8rem);
+    line-height:.9;
+    margin:.1em 0 .25em;
+}
+.hero .or{
+    display:block;
+    color:var(--or);
+}
+.lead{
+    font-family:var(--mono);
+    max-width:30rem;
+    margin:0 0 1.6rem;
+}
+.hstats{
+    display:flex;
+    gap:2.5rem;
+    flex-wrap:wrap;
+    margin-top:2.5rem;
+    font-family:var(--serif);
+}
+.hstats b{
+    display:block;
+    font-weight:400;
+    font-size:2.6rem;
+    line-height:1;
+}
+
+.bestItem{
+  width: 390px;
+  height: 554px;
+  margin:auto;
+  overflow: hidden;
+  border-radius: 20px;
+  background: transparent;
+  box-shadow:
+    inset 0px 56px 40px #2224,
+    inset 0px -56px 40px #c27a1cc7,
+    1px 1px 2px #c27a1cc7,
+    -1px -1px 2px #4442;
+}
+
+.content {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 300%;
+  height: 100%;
+  transform: translateX(0%);
+  animation: anim 10s infinite cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+.bestItem h3{
+    color:white;
+}
+
+.item {
+  width: 50%;
+  text-align: center;
+  color: #333;
+  font-size: 30px;
+  font-weight: 600;
+  text-shadow: 9px 8px 3px #4443;
+}
+
+.bestItem img:hover{
+    transform: scale(1.1);
+    transition: all 0.5s ease-in-out;
+}
+
+.img1{
+    filter: drop-shadow(1px 1px  20px rgba(218, 241, 8, 0.863));
+}
+.img2{
+    filter: drop-shadow(1px 1px 20px rgba(241, 74, 8, 0.89));
+}
+.img3{
+    filter: drop-shadow(1px 1px 20px rgb(180, 83, 3));
+}
+@keyframes anim {
+  0% {
+    transform: translateX(0%);
+  }
+  20% {
+    transform: translateX(0%);
+  }
+  30% {
+    transform: translateX(-33.33%);
+  }
+  70% {
+    transform: translateX(-33.33%);
+  }
+  80% {
+    transform: translateX(-66.66%);
+  }
+  100% {
+    transform: translateX(-66.66%);
+  }
+}
+
+
+/* phone size */
+@media(max-width:760px){
+    .hero{
+        padding:9rem 1.2rem 3rem;
+    }
+}
+
+/* ==========================================================================
+   - MENU PAGE (menu.html)
+   Carousel of tall picture cards, then the category bar.
+   ========================================================================== */
+#menu{
+    min-height: 95vh;
+    position:relative;
+    overflow:hidden;
+    padding:8rem 0 0;
+    align-content: center;
+    animation: fadeSlideIn 0.8s ease-in-out forwards;
+}
+#menu::before{
+    content:"";
+    position:absolute;
+    inset:3rem -12% 5rem;
+    border:1px solid rgba(255,255,255,.65);
+    border-radius:50%;
+    pointer-events:none;
+}
+.mhead{
+    position:relative;
+    display:flex;
+    justify-content:space-between;
+    align-items:end;
+    gap:1rem;
+    padding:0 4vw 1rem;
+}
+.mhead h2{
+    font-size:clamp(3rem,7vw,5rem);
+    color:var(--brown);
+    line-height:1;
+}
+#menu .search{
+    justify-content:center;
+    padding:0 4vw .5rem;
+}
+.car{
+    position:relative;
+    display:flex;
+    align-items:center;
+    gap:.6rem;
+    padding:0 1rem;
+}
+.arr{
+    flex:none;
+    width:46px;
+    height:46px;
+    border:0;
+    border-radius:50%;
+    background:rgba(255,255,255,.7);
+    font-size:1.2rem;
+    cursor:pointer;
+}
+.arr:hover{
+    background:var(--gold);
+    color:var(--dark);
+}
+.track{
+    flex:1;
+    display:flex;
+    gap:1rem;
+    padding:1rem .5rem;
+    overflow-x:auto;
+    scroll-snap-type:x mandatory;
+    scrollbar-width:none;
+}
+.track::-webkit-scrollbar{
+    display:none;
+}
+.track.grid{
+    flex-wrap:wrap;
+    justify-content:center;
+    overflow:visible;
+}
+.card{
+    position:relative;
+    flex:0 0 220px;
+    height:290px;
+    border-radius:28px;
+    overflow:hidden;
+    scroll-snap-align:start;
+    background:#c9bda9;
+    box-shadow:0 8px 20px rgba(60,35,15,.25);
+    transition:all .5s cubic-bezier(0.16,1,0.3,1);
+}
+.card>img{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:90%;
+    object-fit:contain;
+    transform:scale(.5);
+    transition:all .5s cubic-bezier(0.16,1,0.3,1);
+}
+.card>img:hover{
+    transform:scale(1.2);
+}
+.badge{
+    position:absolute;
+    top:.8rem;
+    left:.8rem;
+    background:var(--warn);
+    color:#fff;
+    border-radius:99px;
+    padding:.1rem .6rem;
+    font:.75rem var(--mono);
+}
+.glass{
+    position:absolute;
+    inset:auto 0 0;
+    padding:.7rem 3rem .8rem .9rem;
+    color:#fff;
+    background:rgba(129, 56, 4, 0.55);
+    backdrop-filter:blur(8px);
+}
+.glass small{
+    display:block;
+    font-family:var(--serif);
+    font-size:.8rem;
+    opacity:.85;
+    color:#fff;
+}
+.glass h4{
+    font:500 1rem/1.15 var(--mono);
+    color:#efb14c;
+}
+.glass span{
+    font-family:var(--mono);
+    font-size:.95rem;
+}
+.plus{
+    position:absolute;
+    right:.8rem;
+    top:.8rem;
+    width:30px;
+    height:30px;
+    border:0;
+    border-radius:50%;
+    background:rgba(255,255,255,.85);
+    color:var(--ink);
+    cursor:pointer;
+    font-size:1.1rem;
+    line-height:1;
+}
+.plus:disabled{
+    opacity:.4;
+    cursor:not-allowed;
+}
+.note{
+    position:relative;
+    text-align:center;
+    color:#6b5a4a;
+    font-size:.9rem;
+    margin:.8rem 1rem;
+}
+.cats{
+    position:relative;
+    display:flex;
+    justify-content:center;
+    flex-wrap:wrap;
+    background:#ddd9d2;
+    padding:1rem;
+    font:1.05rem var(--mono);
+    text-transform:uppercase;
+    margin-top:1.5rem;
+}
+.cats button{
+    background:none;
+    border:0;
+    border-left:1px solid var(--brown);
+    color:#6b3a2a;
+    padding:.1rem 1.1rem;
+    cursor:pointer;
+    text-transform:inherit;
+    font:inherit;
+}
+.cats button:first-child{
+    border-left:0;
+}
+.cats button.on{
+    font-weight:500;
+    text-decoration:underline;
+    text-underline-offset:6px;
+}
+.cats button:hover{
+    color:var(--brown);
+}
+
+/* Card hover and press effects */
+.card:hover{
+    transform:translateY(-10px) scale(1.05);
+    box-shadow:0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+}
+.card:hover .plus{
+    transform:scale(1.2);
+    color:var(--gold);
+    box-shadow:0 0 0 4px rgba(177, 125, 14, 0.2);
+}
+.card:active{
+    transform:translateY(-5px) scale(0.98);
+}
+/* phone size */
+@media(max-width:760px){
+    .mhead{
+        flex-direction:column;
+        align-items:start;
+    }
+    .arr{
+        display:none;
+    }
+    .cats{
+        font-size:.85rem;
+    }
+}
+
+/* ==========================================================================
+   - STORY PAGE (story.html)
+   Use images/story.jpg.jpg with a dark layer on top.
+   ========================================================================== */
+#story{
+    min-height:95vh;
+    padding:7rem 6vw;
+    color:#fff;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-content: center;
+    background:linear-gradient(rgba(25,15,8,.6),rgba(25,15,8,.6)), url(images/story.jpg.jpg) center/cover,#3a2412;
+    animation: fadeSlideIn 0.8s ease-in-out forwards;
+}
+#story .text{
+    max-width:100%;
+    font:clamp(1.15rem,2.2vw,1.6rem)/1.35 var(--serif);
+    text-align:justify;
+}
+#story .text p{
+    margin:0 0 .8rem;
+    font-size: 4vh;
+}
+
+/* phone size */
+@media(max-width:760px){
+    #story{
+        padding:6rem 1.2rem;
+    }
+}
+
+
+
+
+/* ==========================================================================
+   - CONTACT PAGE (contact.html)
+   ========================================================================== */
+#contact{
+    background:var(--dark);
+    color:#fff;
+    min-height:95vh;
+    padding:8rem 6vw 3rem;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+    grid-gap:2rem;
+    align-items:center;
+    justify-content:center;
+    animation: fadeSlideIn 0.8s ease-in-out forwards;
+}
+#contact h2{
+    font-size:2.8rem;
+    margin-bottom:1.5rem;
+}
+#contact .detail{
+    display:flex;
+    flex-wrap:wrap;
+    gap:5rem;
+}
+#contact form{
+    width:100%;
+    max-width:800px;
+}
+#contact input,#contact textarea{
+    background:rgba(255,255,255,.08);
+    border-color:rgba(255,255,255,.35);
+    color:#fff;
+}
+#contact input:focus,#contact textarea:focus{
+    background:rgba(255,255,255,.15);
+    border-color:rgba(255,255,255,.55);
+    color:#fff;
+}
+.contact_uss{
+    font-size: 3.5vh;
+    font-weight: bold;
+}
+.contact_content{
+    font-size: 2vh;
+}
+
+/* ==========================================================================
+   - MANAGE PAGE (manage.html)
+   Order: PIN screen, page frame, number stats, tabs, orders, table, item modal preview.
+   ========================================================================== */
+
+/* PIN screen */
+#gate{
+    min-height:100vh;
+    display:grid;
+    place-items:center;
+    padding:7rem 1rem 3rem;
+    background:var(--sand);
+}
+.gatecard{
+    background:var(--paper);
+    border-radius:24px;
+    padding:2rem;
+    width:min(400px,100%);
+    text-align:center;
+    box-shadow: inset 0 10px 10px 1px rgba(139,94,75,.3), 0 8px 20px rgba(60,35,15,.25);
+}
+.gatecard h2{
+    font-size:2.8rem;
+    color:var(--brown);
+    line-height:1;
+    margin-bottom:.6rem;
+}
+.gatecard label{
+    text-align:left;
+}
+.pin{
+    text-align:center;
+    font:1.6rem var(--mono);
+    letter-spacing:.5em;
+    padding-left:1em;
+}
+.err{
+    color:var(--warn);
+    min-height:1.5em;
+    margin:.6rem 0;
+}
+
+/* Page frame, stats and tabs */
+#manage{
+    background:var(--sand);
+    min-height:100vh;
+    padding-top:6rem;
+    animation: fadeSlideIn 0.8s ease-in-out forwards;
+}
+.mwrap{
+    max-width:1100px;
+    margin:auto;
+    padding:0 1.5rem 4rem;
+}
+.mwrap h2{
+    font-size:clamp(3rem,7vw,5rem);
+    color:var(--brown);
+    line-height:1;
+}
+.mwrap .search{
+    margin:0 0 1rem;
+}
+.mstats{
+    display:flex;
+    gap:2.5rem;
+    flex-wrap:wrap;
+    margin:1rem 0 1.5rem;
+    font-family:var(--mono);
+    font-size:.9rem;
+}
+.mstats b{
+    display:block;
+    font:2.6rem/1 var(--serif);
+    color:var(--dark);
+}
+.mtabs{
+    display:flex;
+    gap:.5rem;
+    flex-wrap:wrap;
+    margin:1.2rem 0;
+    padding-bottom:1rem;
+    border-bottom:1px solid var(--line);
+}
+.mtabs button{
+    background:none;
+    border:1px solid var(--brown);
+    color:var(--brown);
+    border-radius:99px;
+    padding:.4rem 1.2rem;
+    cursor:pointer;
+    font:1.2rem var(--serif);
+}
+.mtabs button.on{
+    background:var(--dark);
+    border-color:var(--dark);
+    color:#fff;
+}
+.mtabs button:hover{
+    background:var(--brown);
+    color:#fff;
+    transform:scale(1.05);
+}
+.mtabs b{
+    background:var(--gold);
+    color:var(--dark);
+    border-radius:99px;
+    padding:0 .5rem;
+    margin-left:.4rem;
+    font:500 .8rem var(--mono);
+}
+.mtabs b:empty{
+    display:none;
+}
+.panel{
+    min-height:40vh;
+}
+
+/* Orders tab and Messages tab */
+.order{
+    background:var(--paper);
+    border-radius:18px;
+    padding:.9rem 1.1rem;
+    margin-bottom:.7rem;
+    animation: fadeSlideIn 0.8s ease-in-out forwards;
+}
+.order-top{
+    display:flex;
+    justify-content:space-between;
+    gap:1rem;
+}
+.order.done{
+    opacity:.6;
+}
+.order small{
+    display:block;
+}
+.order-act{
+    margin:.6rem 0 0;
+}
+
+/* Menu and Stocks tab (table) and the Add/Edit modal preview */
+.wrap{
+    overflow-x:auto;
+    background:var(--paper);
+    border-radius:18px;
+    padding:.5rem;
+}
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin:1rem 0;
+    animation: fadeSlideIn 0.8s ease-in-out forwards;
+}
+th,td{
+    padding:.45rem;
+    border-bottom:1px solid var(--line);
+    text-align:left;
+    vertical-align:middle;
+}
+th{
+    font:500 .85rem var(--mono);
+    color:#6b5a4a;
+}
+.th{
+    width:46px;
+    height:46px;
+    object-fit:cover;
+    border-radius:12px;
+    display:block;
+}
+.th.def{
+    object-fit:contain;
+    background:#cbbfae;
+}
+.prev{
+    display:flex;
+    gap:1rem;
+    align-items:center;
+    margin:.8rem 0;
+}
+.prev img{
+    width:84px;
+    height:84px;
+    object-fit:contain;
+    border-radius:16px;
+    background:#cbbfae;
+}
+
+/* phone size */
+@media(max-width:760px){
+    #manage{
+        padding-top:8rem;
+    }
+}

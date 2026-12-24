@@ -1,0 +1,28 @@
+{
+  "name": "newlands-cafe",
+  "version": "1.0.0",
+  "description": "Hi! This is our school project: a website for --Newland’s Café--, a school-based coffee shop run by the student baristas of the Sisters of Mary School. Customers can look at the menu and make an order, and the staff can manage the orders, the menu and the stock.",
+  "main": "script.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node --env-file=.env server/index.js",
+    "migrate": "node --env-file=.env server/migrate.js",
+    "seed": "node --env-file=.env server/seed.js",
+    "create-admin": "node --env-file=.env server/create-admin.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.3.0",
+    "express-rate-limit": "^7.5.1",
+    "pg": "^8.23.1",
+    "zod": "^3.25.76"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

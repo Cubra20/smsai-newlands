@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact Us · Newland’s Café</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="contact">
+<header class="nav" id="nav">
+  <a class="brand" href="index.html"><img src="images/logo.png.png" alt=""><span>NEWLANDS</span></a>
+  <nav class="links"><a href="index.html">Home</a><a href="menu.html">Menu</a><a href="story.html">Our Story</a><a href="contact.html" class="on">Contact Us</a></nav>
+  <button class="orderbtn" data-act="drawer">My Order <b id="count">0</b></button>
+</header>
+
+<main>
+    <!-- LEFT: form -->
+<section id="contact">
+  <div>
+    <h2 class="contact_uss">Contact Us</h2>
+    <form id="cform">
+      <label class="contact_content" for="cn">Your name</label><input id="cn" required maxlength="40">
+      <label class="contact_content" for="ce">Email</label><input id="ce" type="email" required>
+      <label class="contact_content" for="cm">Message</label><textarea id="cm" rows="4" required maxlength="400"></textarea>
+      <p><button class="pill gold">Send message</button></p>
+    </form>
+  </div>
+    <div>
+      <h3 class="contact_uss">Address</h3>
+      <p class="contact_content">Sisters of Mary School - Adlas, Inc. Brgy. Adlas, Silang, Cavite</p>
+      <p></p>
+      <h3 class="contact_uss">Opening Hours</h3>
+      <p class="contact_content">Monday to Friday: 4:30 PM - 5:30 PM</p>
+      <p class="contact_content">Saturday to Sunday: 9:00 AM - 5:30 pm</p>
+      <p></p>
+      <h3 class="contact_uss">Phone</h3>
+      <p class="contact_content">(+639) 123-4567</p>
+      <p></p>
+      <h3 class="contact_uss">Email</h3>
+      <p class="contact_content">newlands.cafe@gmail.com</p>
+    </div>
+  </section>
+  </main>
+
+</main>
+
+<footer class="sitefoot">Newland’s Café · Sisters of Mary School · <a href="manage.html">Staff: Manage</a></footer>
+<script src="script.js"></script>
+</body>
+</html>
