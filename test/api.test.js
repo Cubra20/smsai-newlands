@@ -49,5 +49,11 @@ test('order flow', async t => {
   assert.equal((await order({ ...body, qr: 'fake' })).status, 400, 'bad QR');
   await pool.query("update shops set enforce_hours=true, weekday_open='00:00', weekday_close='00:00', weekend_open='00:00', weekend_close='00:00'");
   assert.equal((await order()).status, 409, 'closed');
-  assert.equal((await call('GET', '/shop.js')).status, 200);
+  assert.equal((await call('GET', '/staff.js')).status, 200);
+  assert.equal((await call('GET', '/api/staff/events')).status, 401);
+  const live = await fetch(`http://localhost:${server.address().port}/api/staff/events`, { headers: { cookie } });
+  const reader = live.body.getReader();
+  await to('completed');
+  assert.match(Buffer.from((await reader.read()).value).toString(), /changed/);
+  await reader.cancel();
 });

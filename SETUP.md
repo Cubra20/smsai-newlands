@@ -17,3 +17,8 @@ Changing TOKEN_SECRET only affects retries of earlier checkouts; existing tracki
 Run `npm run migrate`, then `npm run add-qr -- "Counter" https://your-site` and put the printed URL into any QR generator.
 Opening-hours blocking is off. To turn it on (Supabase SQL editor): `update shops set enforce_hours=true;`
 The hours are in the `shops` table. To test on a phone before deploying, use the computer's network address (same Wi-Fi) instead of localhost.
+
+## Phase 4: staff screen
+Open `/manage.html` and sign in with a staff account. Roles: staff handle orders; managers and admins can also cancel and change stock.
+Add accounts as in step 4: `npm run create-admin -- <uuid> <email> "<name>" staff`.
+Turn sound on after each page load (browsers require a click). The old PIN and `script.js` are no longer used.

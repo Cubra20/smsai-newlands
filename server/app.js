@@ -37,6 +37,9 @@ async function supabaseLogin(email, password) {
 
 module.exports = function createApp({ login = supabaseLogin } = {}) {
   const app = express();
+  // Live staff updates. Held in memory, so run one server instance; screens also poll as a fallback.
+  const screens = new Set();
+  const changed = shop => screens.forEach(s => s.shop === shop && s.res.write('data: changed\n\n'));
   app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
   app.use(express.json({ limit: '20kb' }));
   const limit = (max, minutes) => rateLimit({ windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false });
@@ -70,7 +73,9 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
 
   app.post('/api/shops/:shop/orders', limit(20, 10), async (req, res) => {
     const key = z.string().uuid().parse(req.get('Idempotency-Key'));
-    const out = await createOrder(id.parse(req.params.shop), key, Order.parse(req.body));
+    const shopId = id.parse(req.params.shop);
+    const out = await createOrder(shopId, key, Order.parse(req.body));
+    if (!out.duplicate) changed(shopId);
     res.status(out.duplicate ? 200 : 201).json(out);
   });
 
@@ -112,10 +117,21 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
   });
   app.patch('/api/staff/orders/:id/status', auth(), async (req, res) => {
     const b = z.object({ status: z.enum(['confirmed', 'preparing', 'ready', 'completed', 'rejected', 'cancelled']), reason: text(200).nullable().default(null) }).parse(req.body);
-    res.json(await setStatus(req.user, z.string().uuid().parse(req.params.id), b.status, b.reason));
+    const out = await setStatus(req.user, z.string().uuid().parse(req.params.id), b.status, b.reason);
+    changed(req.user.shop_id);
+    res.json(out);
   });
   app.get('/api/staff/messages', auth(), async (req, res) =>
     res.json((await pool.query('select * from messages where shop_id=$1 order by id desc limit 200', [req.user.shop_id])).rows));
+
+  app.get('/api/staff/events', auth(), (req, res) => {
+    res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' }).flushHeaders();
+    const screen = { shop: req.user.shop_id, res };
+    screens.add(screen);
+    // Closed every few minutes so the browser reconnects and the session is checked again.
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000), end = setTimeout(() => res.end(), 300000);
+    res.on('close', () => { clearInterval(ping); clearTimeout(end); screens.delete(screen); });
+  });
 
   const boss = auth('admin', 'manager');
   const save = async (req, res) => {
@@ -144,7 +160,7 @@ module.exports = function createApp({ login = supabaseLogin } = {}) {
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'script.js', 'shop.js', 'track.html'])
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'staff.js', 'shop.js', 'track.html'])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 

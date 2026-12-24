@@ -1,88 +1,42 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Manage · Newland’s Café</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff · Newland’s Café</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body data-page="manage">
-<header class="nav" id="nav">
-  <a class="brand" href="index.html"><img src="images/logo.png.png" alt=""><span>NEWLANDS</span></a>
-  <nav class="links"><a href="index.html">Home</a><a href="menu.html">Menu</a><a href="story.html">Our Story</a><a href="contact.html">Contact Us</a></nav>
-  <button class="orderbtn" data-act="drawer">My Order <b id="count">0</b></button>
-</header>
-
 <section id="gate" hidden>
-  <form id="gform" class="gatecard" autocomplete="off">
-    <p class="eyebrow gold">Newland’s Café</p>
-    <h2>Staff only</h2>
-    <p>Enter the PIN to open Manage.</p>
-    <label for="gpin">PIN</label>
-    <input id="gpin" class="pin" type="password" inputmode="numeric" maxlength="6" required autocomplete="off">
+  <form id="gform" class="gatecard">
+    <p class="eyebrow gold">Newland’s Café</p><h2>Staff only</h2>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+    <label for="pass">Password</label><input id="pass" type="password" autocomplete="current-password" required>
     <p class="err" id="gerr" role="alert"></p>
-    <p><button class="pill dark wide">Unlock</button></p>
-    <p><a href="index.html">Back to Home</a></p>
+    <p><button class="pill dark wide">Sign in</button></p><p><a href="index.html">Back to Home</a></p>
   </form>
 </section>
-
 <main id="manage" hidden>
   <div class="mwrap">
-    <p class="eyebrow gold">Staff only</p>
-    <h2>Manage</h2>
+    <p class="eyebrow gold" id="who"></p><h2>Orders and stock</h2>
+    <p><button class="ghost" data-act="sound" id="sound">Turn sound on</button> <button class="ghost" data-act="logout">Sign out</button></p>
+    <p class="err" id="net" role="status"></p>
     <div class="mstats" id="stats"></div>
-    <div class="mtabs" id="mtabs" role="tablist">
-      <button role="tab" data-act="tab" data-v="orders" class="on">Orders <b id="tc-orders"></b></button>
-      <button role="tab" data-act="tab" data-v="menu">Menu and Stocks</button>
-      <button role="tab" data-act="tab" data-v="msgs">Messages <b id="tc-msgs"></b></button>
+    <div class="mtabs" id="mtabs">
+      <button data-act="tab" data-v="orders" class="on">Orders</button>
+      <button data-act="tab" data-v="stock">Stock</button>
+      <button data-act="tab" data-v="msgs">Messages</button>
     </div>
-    <section class="panel" id="tab-orders"><div id="orders"></div></section>
-    <section class="panel" id="tab-menu" hidden>
-      <p><button class="pill dark" data-act="newitem">+ Add a menu item</button>
-          <button class="ghost" data-act="reset">Reset all data</button></p>
-
-      <div class="search">
-        <div class="container-input">
-          <input id="mq" type="search" placeholder="Search in menu..." name="text" class="input">
-          <svg fill="#000000" width="20px" height="20px" viewBox="0 0 1920 1920" xmlns="http://www.w3.org/2000/svg">
-            <path d="M790.588 1468.235c-373.722 0-677.647-303.924-677.647-677.647 0-373.722 303.925-677.647 677.647-677.647 373.723 0 677.647 303.925 677.647 677.647 0 373.723-303.924 677.647-677.647 677.647Zm596.781-160.715c120.396-138.692 193.807-319.285 193.807-516.932C1581.176 354.748 1226.428 0 790.588 0S0 354.748 0 790.588s354.748 790.588 790.588 790.588c197.647 0 378.24-73.411 516.932-193.807l516.028 516.142 79.963-79.963-516.142-516.028Z" fill-rule="evenodd"></path>
-        </svg>
-       </div>
-      </div>
-
-      <div class="wrap"><table><thead><tr><th>Photo</th><th>Item</th><th>Category</th><th>Price</th><th>Stock</th><th></th></tr></thead><tbody id="inv"></tbody></table></div>
+    <section class="panel" id="tab-orders">
+      <label for="filter">Show</label>
+      <select id="filter"><option value="active">Active orders</option><option value="awaiting_confirmation">New</option><option value="confirmed">Confirmed</option><option value="preparing">Preparing</option><option value="ready">Ready</option><option value="completed">Completed (24 hours)</option><option value="stopped">Rejected or cancelled (24 hours)</option></select>
+      <label for="find">Find by queue number or name</label><input id="find" type="search">
+      <div id="orders"></div>
     </section>
+    <section class="panel" id="tab-stock" hidden><div class="wrap"><table><thead><tr><th>Item</th><th>Category</th><th>Status</th><th></th></tr></thead><tbody id="inv"></tbody></table></div></section>
     <section class="panel" id="tab-msgs" hidden><div id="msgs"></div></section>
   </div>
 </main>
-
-<dialog id="ndlg">
-  <form id="addform">
-    <h3 id="ntitle">Add a menu item</h3>
-  <div class="prev">
-    <img id="pimg" src="images/logo.png.png" alt="Item picture preview">
-    <div>
-      <label for="pf">Picture file name (optional)</label>
-      <input id="pf" placeholder="e.g. iced matcha.jpg" maxlength="80">
-      <small id="pathhint"></small>
-    </div>
-  </div>
-  <label for="an">Name</label>
-  <input id="an" required maxlength="40">
-  <label for="ac">Category</label>
-  <select id="ac"></select>
-  <label for="ap" id="aplab">Price (₱)</label>
-  <input id="ap" type="number" min="1" required>
-  <label for="as">Starting stock</label>
-  <input id="as" type="number" min="0" value="20" required>
-  <div class="acts">
-    <button type="button" class="ghost" data-act="closen">Cancel</button>
-    <button class="pill dark" id="nsave">Save item</button>
-  </div>
-</form>
-</dialog>
-<script src="script.js"></script>
+<script src="staff.js"></script>
 </body>
 </html>
