@@ -1,5 +1,5 @@
 # Server setup (Phase 2)
-Needs Node 22+. The website pages still use localStorage until Phases 3, 4 and 6 connect them to this API.
+Needs Node 22.9 or newer (22.x). See DEPLOY.md for going live.
 
 1. Create a Supabase project. In Authentication settings, turn off new-user sign-ups.
 2. `npm install`, copy `.env.example` to `.env`, fill it in. Use the Session pooler connection string and download the database CA certificate.

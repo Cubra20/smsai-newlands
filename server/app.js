@@ -47,8 +47,14 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
   const screens = new Set();
   const changed = shop => screens.forEach(s => s.shop === shop && s.res.write('data: changed\n\n'));
   app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" });
+    if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000');
+    next();
+  });
   app.use(express.json({ limit: '20kb' }));
-  const limit = (max, minutes) => rateLimit({ windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false });
+  const limit = (max, minutes, more) => rateLimit({ windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please wait a moment.' }, ...more });
   // CSRF defence in addition to the SameSite cookie.
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -77,7 +83,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     res.json({ shop: info, products: rows });
   });
 
-  app.post('/api/shops/:shop/orders', limit(20, 10), async (req, res) => {
+  app.post('/api/shops/:shop/orders', limit(150, 10), async (req, res) => {
     const key = z.string().uuid().parse(req.get('Idempotency-Key'));
     const shopId = id.parse(req.params.shop);
     const out = await createOrder(shopId, key, Order.parse(req.body));
@@ -86,7 +92,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
   });
 
   // The token travels in a header so it does not end up in server access logs.
-  app.get('/api/track', limit(120, 1), async (req, res) => {
+  app.get('/api/track', limit(3000, 1), limit(30, 1, { keyGenerator: req => sha(req.get('X-Tracking-Token') || '') }), async (req, res) => {
     const o = (await pool.query(`select queue_number "queueNumber",point_label "point",(select pickup_note from shops s where s.id=o.shop_id) "pickupNote",status,order_type "orderType",total,created_at "createdAt",
       (select reason from order_status_history h where h.order_id=o.id and h.status in('rejected','cancelled') limit 1) reason, ${ITEMS}
       from orders o where token_hash=$1`, [sha(req.get('X-Tracking-Token') || '')])).rows[0];
@@ -113,7 +119,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     res.status(201).json({ ok: true });
   });
 
-  app.post('/api/staff/login', limit(10, 15), async (req, res) => {
+  app.post('/api/staff/login', limit(10, 15, { skipSuccessfulRequests: true }), async (req, res) => {
     const b = z.object({ email: z.string().email(), password: z.string().min(1).max(200) }).parse(req.body);
     const uid = await login(b.email, b.password);
     const u = uid && (await pool.query('select id,name,role from users where id=$1 and active', [uid])).rows[0];

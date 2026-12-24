@@ -1048,3 +1048,10 @@ th{
         padding-top:8rem;
     }
 }
+/* Phone fixes: keep the hero heading below the menu bar and the featured panel on screen. */
+@media(max-width:760px){
+  .hero{padding-top:13rem;}
+  #story,#contact{padding-top:13rem !important;}
+  .hero>*{min-width:0;}
+  .hero .bestItem{width:100%;max-width:100%;box-sizing:border-box;}
+}
