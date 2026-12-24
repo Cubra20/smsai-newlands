@@ -28,3 +28,8 @@ Run `npm run migrate`. Then `npx web-push generate-vapid-keys`, put both keys an
 Browser notifications need HTTPS (localhost also works); over a plain network address only the on-page alert works.
 iPhone and iPad offer them only to Home Screen web apps, which this site is not set up as: keep the tracking page open.
 Delivery results are in the `notification_outbox` table. "sent" means the push service accepted it, not that it was seen.
+
+## Phase 6: admin portal (/admin.html)
+Sign in at `/manage.html` first. Add to `.env`: `SUPABASE_SECRET_KEY` (server only) and `PUBLIC_URL`.
+In Supabase Storage, create a **public** bucket named `menu` for product photos.
+Shop settings and staff accounts are admin-only. Archive products and categories instead of deleting them.

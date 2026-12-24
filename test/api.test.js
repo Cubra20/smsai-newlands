@@ -9,7 +9,7 @@ test('order flow', async t => {
   await require('../server/seed')();
   const staff = randomUUID();
   await pool.query("insert into users values($1,1,'T',$2,'staff')", [staff, staff + '@x.test']);
-  const server = require('../server/app')({ login: async (e, p) => p === 'ok' ? staff : null }).listen(0);
+  const server = require('../server/app')({ supa: async () => Response.json({ id: randomUUID() }), login: async (e, p) => p === 'ok' ? staff : null }).listen(0);
   t.after(() => { server.close(); return pool.end(); });
   const call = async (method, url, body, headers = {}) => {
     const r = await fetch(`http://localhost:${server.address().port}${url}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
@@ -72,4 +72,21 @@ test('order flow', async t => {
   await runOnce(async (s, p) => { payload = JSON.parse(p); });
   assert.equal(payload.url, '/track.html#' + a.body.token);
   assert.equal((await row()).status, 'sent');
+
+  const admin = (method, url, b) => call(method, '/api/admin' + url, b, { cookie });
+  assert.equal((await admin('GET', '/data')).status, 403);
+  await pool.query("update users set role='admin' where id=$1", [staff]);
+  assert.equal((await admin('GET', '/data')).body.products.length, 50);
+  assert.equal((await admin('PATCH', '/shop', { enforce_hours: false })).status, 200);
+  assert.equal((await admin('POST', '/users', { name: 'N', email: 'n@x.co', password: 'long-enough-1', role: 'staff' })).status, 201);
+  assert.equal((await admin('PATCH', '/users/' + staff, { active: false })).status, 400, 'no self lock-out');
+  assert.equal((await admin('POST', '/qr', { label: 'Table 1' })).status, 201);
+  const code = (await admin('GET', '/data')).body.qr[0].code;
+  assert.equal((await admin('GET', `/qr/${code}/image`)).status, 200);
+  const up = bytes => fetch(`http://localhost:${server.address().port}/api/admin/products/${latte.id}/image`, { method: 'POST', headers: { cookie, 'content-type': 'image/png' }, body: bytes });
+  assert.equal((await up(Buffer.from('not a picture'))).status, 400);
+  assert.equal((await up(Buffer.from('89504e470d0a1a0a', 'hex'))).status, 200);
+  await pool.query("update orders set status='completed' where id=$1", [oid]);
+  const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
+  assert.equal(report.body.days[0].completed, 1);
 });
