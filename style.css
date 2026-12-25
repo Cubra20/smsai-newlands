@@ -299,7 +299,12 @@ dialog::backdrop{
   border-color: #c25a04;
   box-shadow: 0 0px 9px rgba(194, 104, 30, 0.541);
 }
-
+.input:hover {
+  opacity:1;
+  width: 350px;
+  border-color: #c25a04;
+  box-shadow: 0 0px 9px rgba(194, 104, 30, 0.541);
+}
 /* ==========================================================================
    - SHARED: My Order drawer (added by script.js on every page)
    ========================================================================== */
@@ -397,9 +402,22 @@ dialog::backdrop{
     font-size:.85rem;
     background:var(--dark);
     color:#fff;
+    justify-content:spcace-between;
 }
 .sitefoot a{
     color:inherit;
+    border:rgba(255, 255, 255, 0.952) 1px solid;
+    border-radius: 20px;
+    padding: 0.2rem 0.5rem;
+    justify-content: center;
+    width: 10%;
+    align-content: center;
+    text-decoration:none;
+}
+.sitefoot a:hover{
+    background:var(--gold);
+    color:var(--dark);
+    transition:all .5s cubic-bezier(0.16,1,0.3,1);
 }
 /*==========================================================================
    6. SHARED: Loader and Page animation
