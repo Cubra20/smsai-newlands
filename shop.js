@@ -4,9 +4,17 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const peso = n => '₱' + Number(n).toLocaleString('en-PH');
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const page = document.body.dataset.page, POS = page === 'pos', CART = POS ? 'nl-pos-cart' : 'nl-cart';
+// Old printed codes point at menu.html: send them to the ordering page.
+if (page === 'menu' && new URLSearchParams(location.search).has('qr')) location.replace('order.html' + location.search);
+// The counter screen tells the customer screen what to show.
+const screen2 = POS ? new BroadcastChannel('nl-pos') : null;
+let lastShown = { type: 'cart', lines: [], total: 0 };
+const show = m => { lastShown = m; screen2?.postMessage(m); };
+if (screen2) screen2.onmessage = e => { if (e.data === 'hello') screen2.postMessage(lastShown); };
 const qr = new URLSearchParams(location.search).get('qr');
 if (qr) keep('nl-qr', qr);
-let menu = [], shop = {}, cart = load('nl-cart', []), cat = '', full = false, adding, sending = false, timer;
+let menu = [], shop = {}, cart = load(CART, []), cat = '', full = page === 'order' || POS, adding, sending = false, timer;
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(timer); timer = setTimeout(() => t.style.display = 'none', 4000); }
 async function api(url, body, headers = {}) {
@@ -40,7 +48,15 @@ function renderCart() {
   $('#cart').innerHTML = cart.map((l, i) => `<div class="line"><div>${esc(product(l.productId).name)}<small>${esc([...chosen(l).map(o => o.name), l.note].filter(Boolean).join(', '))} · ${peso(unit(l))}</small></div>
     <div class="qty"><button data-act="dec" data-i="${i}" aria-label="Fewer">−</button>${l.quantity}<button data-act="inc" data-i="${i}" aria-label="More">+</button></div></div>`).join('') || '<p><small>Your order is empty.</small></p>';
   $('#ctotal').textContent = peso(cart.reduce((s, l) => s + unit(l) * l.quantity, 0));
-  keep('nl-cart', cart);
+  keep(CART, cart);
+  if (POS && menu.length && (cart.length || lastShown.type === 'cart')) show({ type: 'cart', total: cart.reduce((s, l) => s + unit(l) * l.quantity, 0),
+    lines: cart.map(l => ({ name: product(l.productId).name, options: chosen(l).map(o => o.name).join(', '), quantity: l.quantity, amount: unit(l) * l.quantity })) });
+  if (POS) change();
+  const bar = $('#bar'); if (bar) bar.hidden = !cart.length;
+}
+function change() {
+  const due = cart.reduce((s, l) => s + unit(l) * l.quantity, 0), got = Number($('#cash').value);
+  $('#change').textContent = $('#pay').value === 'cash' && got >= due && cart.length ? 'Change: ' + peso(got - due) : '';
 }
 
 function renderMenu() {
@@ -68,15 +84,27 @@ async function place() {
   if (!cart.length) return toast('Add something to your order first');
   const mobile = $('#cmobile').value.replace(/[\s-]/g, '');
   if (mobile && !/^(\+63|0)9\d{9}$/.test(mobile)) return toast('Enter a mobile number like 09171234567, or leave it empty');
-  const body = { qr: load('nl-qr', null), name: $('#cname').value.trim() || null, mobile: mobile || null, orderType: $('#ctype').value, items: cart };
+  const body = { qr: POS ? null : load('nl-qr', null), name: $('#cname').value.trim() || null, mobile: mobile || null, orderType: $('#ctype').value, items: cart };
+  if (POS) {
+    body.payment = $('#pay').value;
+    const due = cart.reduce((s, l) => s + unit(l) * l.quantity, 0);
+    if (body.payment === 'cash' && !(Number($('#cash').value) >= due)) return toast('Enter the cash received');
+  }
   // The same order keeps the same key, so a retry cannot create a second order.
   let pending = load('nl-pending', {});
   if (pending.body !== JSON.stringify(body)) pending = { key: crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)), body: JSON.stringify(body) };
   keep('nl-pending', pending);
   sending = true; $('#place').disabled = true;
   try {
-    const out = await api('/api/shops/1/orders', body, { 'Idempotency-Key': pending.key });
-    cart = []; keep('nl-cart', cart); keep('nl-pending', {}); keep('nl-last', out.token);
+    const out = await api(POS ? '/api/staff/pos' : '/api/shops/1/orders', body, { 'Idempotency-Key': pending.key });
+    cart = []; keep(CART, cart); keep('nl-pending', {});
+    if (POS) {
+      const change = body.payment === 'cash' ? Number($('#cash').value) - Number(out.total) : null;
+      show({ type: 'done', number: out.queueNumber, total: out.total, change, qrSvg: out.qrSvg });
+      $('#cash').value = $('#cname').value = ''; renderCart(); sending = false; $('#place').disabled = false;
+      return toast(`Order ${out.queueNumber} sent to the board` + (change != null ? ` · change ${peso(change)}` : ''));
+    }
+    keep('nl-last', out.token);
     location.href = 'track.html#' + out.token;
   } catch (e) { if (/QR code/.test(e.message)) keep('nl-qr', null); toast(e.message); sending = false; $('#place').disabled = false; }
 }
@@ -88,6 +116,16 @@ document.body.insertAdjacentHTML('beforeend', `<div id="scrim" data-act="drawer"
   <div class="total"><span>Estimated total</span><span id="ctotal"></span></div><button id="place" class="pill dark wide" data-act="place">Place order</button>
   ${load('nl-last') ? `<p><a href="track.html#${esc(load('nl-last'))}">View my last order</a></p>` : ''}</aside><div id="toast" role="status"></div>`);
 
+if (POS) {
+  $('#ctotal').parentElement.insertAdjacentHTML('afterend', '<label for="pay">Payment</label><select id="pay"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="card">Card</option></select><label for="cash">Cash received</label><input id="cash" type="number" min="0"><h3 id="change"></h3>');
+  $('#place').textContent = 'Charge and send';
+  $('#cash').addEventListener('input', change); $('#pay').addEventListener('change', change);
+  // Browsers only open a window after a click, so the customer screen opens on the first one.
+  let opened = false;
+  const openScreen = () => { opened = !!window.open('display.html', 'nl-display', 'width=900,height=700'); if (!opened) toast('Allow pop-ups to open the customer screen'); };
+  document.addEventListener('click', e => { if (!opened || e.target.closest('#screenbtn')) openScreen(); });
+  fetch('/api/staff/me').then(r => { if (!r.ok) location.href = 'manage.html'; });
+}
 const acts = {
   drawer: () => document.body.classList.toggle('drawer-open'),
   inc: b => { const l = cart[b.dataset.i]; if (l.quantity < 20) l.quantity++; renderCart(); },

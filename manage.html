@@ -5,6 +5,7 @@
 <title>Staff · Newland’s Café</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="app.css">
 </head>
 <body data-page="manage">
 <section id="gate" hidden>
@@ -19,7 +20,7 @@
 <main id="manage" hidden>
   <div class="mwrap">
     <p class="eyebrow gold" id="who"></p><h2>Orders and stock</h2>
-    <p><button class="ghost" data-act="sound" id="sound">Turn sound on</button> <button class="ghost" data-act="logout">Sign out</button> <a href="admin.html">Admin</a></p>
+    <p><button class="ghost" data-act="sound" id="sound">Turn sound on</button> <button class="ghost" data-act="logout">Sign out</button> <a class="pill dark" href="pos.html">+ Walk-in order (POS)</a> <a href="admin.html">Admin</a></p>
     <p class="err" id="net" role="status"></p>
     <div class="mstats" id="stats"></div>
     <div class="mtabs" id="mtabs">
@@ -28,10 +29,8 @@
       <button data-act="tab" data-v="msgs">Messages</button>
     </div>
     <section class="panel" id="tab-orders">
-      <label for="filter">Show</label>
-      <select id="filter"><option value="active">Active orders</option><option value="awaiting_confirmation">New</option><option value="confirmed">Confirmed</option><option value="preparing">Preparing</option><option value="ready">Ready</option><option value="completed">Completed (24 hours)</option><option value="stopped">Rejected or cancelled (24 hours)</option></select>
       <label for="find">Find by queue number or name</label><input id="find" type="search">
-      <div id="orders"></div>
+      <div id="orders" class="board"></div>
     </section>
     <section class="panel" id="tab-stock" hidden><div class="wrap"><table><thead><tr><th>Item</th><th>Category</th><th>Status</th><th></th></tr></thead><tbody id="inv"></tbody></table></div></section>
     <section class="panel" id="tab-msgs" hidden><div id="msgs"></div></section>

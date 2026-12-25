@@ -87,6 +87,14 @@ test('order flow', async t => {
   assert.equal((await up(Buffer.from('not a picture'))).status, 400);
   assert.equal((await up(Buffer.from('89504e470d0a1a0a', 'hex'))).status, 200);
   await pool.query("update orders set status='completed' where id=$1", [oid]);
+  const give = () => call('POST', '/api/track/feedback', { rating: 5, comment: 'Good' }, header);
+  assert.equal((await give()).status, 201);
+  await pool.query('update products set available=true where id=$1', [latte.id]);
+  const sale = await call('POST', '/api/staff/pos', { ...body, payment: 'cash' }, { cookie, 'Idempotency-Key': randomUUID() });
+  assert.equal(sale.status, 201); assert.match(sale.body.qrSvg, /<svg/);
+  const over = (await admin('GET', '/overview')).body;
+  assert.equal(over.reviews[0].rating, 5);
+  assert.ok(over.recent.some(o => o.source === 'counter' && o.status === 'confirmed'));
   const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
   assert.equal(report.body.days[0].completed, 1);
 });
