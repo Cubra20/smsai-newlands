@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your order · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
+</head>
+<body style="background:var(--dark);color:#fff;text-align:center;font-size:1.3rem">
+<main id="d" style="max-width:640px;margin:auto;padding:2rem" aria-live="polite"></main>
+<script>
+const d = document.getElementById('d'), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const peso = n => '₱' + Number(n).toLocaleString('en-PH');
+const channel = new BroadcastChannel('nl-pos');
+function draw(m) {
+  if (m.type === 'done') d.innerHTML = `<h2>Thank you!</h2><p>Your queue number</p><h1 style="font-size:7rem;margin:0">${esc(m.number)}</h1><p>Total ${peso(m.total)}${m.change != null ? ' · Change ' + peso(m.change) : ''}</p>
+    <div style="width:220px;margin:auto">${m.qrSvg}</div><p>Scan to follow your order and rate it</p>`;
+  else if (m.lines.length) d.innerHTML = '<h2>Your order</h2>' + m.lines.map(l => `<p style="display:flex;justify-content:space-between;text-align:left"><span>${l.quantity} × ${esc(l.name)}<br><small>${esc(l.options)}</small></span><span>${peso(l.amount)}</span></p>`).join('') + `<hr><h1>${peso(m.total)}</h1>`;
+  else d.innerHTML = '<img src="images/logo.png.png" alt="" width="140" onerror="this.remove()"><h1>Welcome to Newland’s</h1><p>Every cup helps a student learn.</p>';
+}
+channel.onmessage = e => { if (e.data?.type) draw(e.data); };
+draw({ type: 'cart', lines: [] });
+channel.postMessage('hello');
+</script>
+</body>
+</html>

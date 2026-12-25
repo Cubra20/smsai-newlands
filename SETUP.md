@@ -33,3 +33,8 @@ Delivery results are in the `notification_outbox` table. "sent" means the push s
 Sign in at `/manage.html` first. Add to `.env`: `SUPABASE_SECRET_KEY` (server only) and `PUBLIC_URL`.
 In Supabase Storage, create a **public** bucket named `menu` for product photos.
 Shop settings and staff accounts are admin-only. Archive products and categories instead of deleting them.
+
+## Redesign
+Run `npm run migrate`. QR ordering: `/order.html`. Counter: `/pos.html` (sign in first). Board: `/manage.html`. Dashboard: `/admin.html`.
+Second screen: allow pop-ups, drag the customer window to the second monitor and press F11. It works only for a monitor on the same computer and browser.
+GCash and card are recorded only; take those payments on your own terminal.

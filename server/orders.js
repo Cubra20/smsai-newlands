@@ -6,7 +6,7 @@ const cents = v => Math.round(Number(v) * 100);
 // Derived, so a retried checkout gets the same link without the token being stored.
 const tokenFor = id => crypto.createHmac('sha256', process.env.TOKEN_SECRET).update(id).digest('base64url');
 
-async function createOrder(shopId, key, body) {
+async function createOrder(shopId, key, body, counter) {
   const hash = sha(JSON.stringify(body));
   return tx(async c => {
     const shop = (await c.query(`select *, (now() at time zone timezone)::time between
@@ -22,7 +22,7 @@ async function createOrder(shopId, key, body) {
       await c.query('update queue_counters set last_no=last_no-1 where shop_id=$1 and business_date=$2', [shopId, q.d]);
       return { queueNumber: old.queue_number, total: old.total, token: tokenFor(old.id), duplicate: true };
     }
-    if (shop.enforce_hours && !shop.is_open) throw fail(409, 'The shop is closed right now');
+    if (!counter && shop.enforce_hours && !shop.is_open) throw fail(409, 'The shop is closed right now');
     if (!shop.order_types.includes(body.orderType)) throw fail(400, 'That order type is not offered');
     const point = body.qr && (await c.query('select label from shop_qr_codes where code=$1 and shop_id=$2 and active', [body.qr, shopId])).rows[0];
     if (body.qr && !point) throw fail(400, 'This QR code is no longer valid. Please ask at the counter.');
@@ -53,7 +53,10 @@ async function createOrder(shopId, key, body) {
         [id, l.id, l.name, l.unit / 100, l.qty, l.unit * l.qty / 100, l.note])).rows[0];
       for (const o of l.chosen) await c.query('insert into order_item_modifiers(order_item_id,name,price) values($1,$2,$3)', [item.id, o.name, o.price]);
     }
-    await c.query("insert into order_status_history(order_id,status) values($1,'awaiting_confirmation')", [id]);
+    // A counter order is already accepted and paid to the person who keyed it in.
+    const status = counter ? 'confirmed' : 'awaiting_confirmation';
+    if (counter) await c.query("update orders set source='counter',status=$2,payment_method=$3 where id=$1", [id, status, counter.payment]);
+    await c.query('insert into order_status_history(order_id,status,actor) values($1,$2,$3)', [id, status, counter?.userId]);
     return { queueNumber: number, total: (total / 100).toFixed(2), token };
   });
 }

@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-let data, tab = 'Products', submit, buttons = [];
+let data, over, tab = 'Dashboard', submit, buttons = [];
 
 async function api(url, method = 'GET', body) {
   const file = body instanceof Blob;
@@ -60,6 +60,15 @@ const groupForm = g => simple('Choice group', '/modifier_groups', g, [['name', '
 const optionForm = o => simple('Option', '/modifier_options', o, [['group_id', 'Group', 'select', o?.group_id, data.groups.map(g => [g.id, g.name])], ['name', 'Name', 'text', o?.name], ['price', 'Extra price (₱)', 'number', Number(o?.price ?? 0)], ['available', 'Available', 'select', o?.available ?? true, yes]]);
 
 const views = {
+  Dashboard: () => {
+    const { stats, rating, hours, top, recent, reviews } = over, max = Math.max(1, ...hours.map(h => h.n));
+    const tile = (label, v) => `<div class="card2"><small>${label}</small><h2>${v}</h2></div>`;
+    return `<div class="tiles">${tile('Orders today', stats.orders)}${tile('Sales today', '₱' + Number(stats.sales).toLocaleString('en-PH'))}${tile('Active now', stats.active)}${tile('Order rating', rating.food ? rating.food + ' ★' : 'None yet')}${tile('Shop rating', rating.shop ? rating.shop + ' ★' : 'None yet')}</div>
+      <div class="duo"><div class="card2"><h3>Orders by hour today</h3><div class="bars">${hours.map(h => `<div><b>${h.n}</b><i style="height:${h.n / max * 120}px"></i><small>${h.h}:00</small></div>`).join('') || '<p>No orders yet.</p>'}</div></div>
+      <div class="card2"><h3>Top sellers</h3>${table(['Item', 'Sold'], top.map(t => [esc(t.name), t.n]))}</div></div>
+      <div class="card2"><h3>Recent orders</h3>${table(['Queue', 'From', 'Status', 'Total'], recent.map(o => [esc(o.queue_number), o.source === 'counter' ? 'Walk-in' : 'QR', o.status.replaceAll('_', ' '), '₱' + Number(o.total)]))}</div>
+      <div class="card2"><h3>Customer feedback</h3>${table(['Queue', 'Order', 'Shop', 'Comment'], reviews.map(r => [esc(r.queue_number), r.rating + ' ★', r.shop_rating ? r.shop_rating + ' ★' : '', esc(r.comment)]))}</div>`;
+  },
   Products: () => btn('+ Add product', () => productForm()) + table(['Item', 'Price', 'Stock', 'Status', ''], data.products.map(p =>
     [esc(p.name), '₱' + Number(p.price), p.stock, p.archived ? 'Archived' : p.available ? 'On sale' : 'Unavailable', btn('Edit', () => productForm(p))])),
   Categories: () => btn('+ Add category', () => categoryForm()) + table(['Name', 'Order', ''], data.categories.map(c => [esc(c.name) + (c.archived ? ' (archived)' : ''), c.position, btn('Edit', () => categoryForm(c))])),
@@ -94,7 +103,7 @@ function render() {
   $('#tabs').innerHTML = Object.keys(views).filter(v => v !== 'Staff' || data.users.length).map(v => `<button data-tab="${v}" class="${v === tab ? 'on' : ''}">${v}</button>`).join('');
   $('#view').innerHTML = views[tab]();
 }
-async function refresh() { data = await api('/data'); render(); }
+async function refresh() { [data, over] = await Promise.all([api('/data'), api('/overview')]); render(); }
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (b?.dataset.tab) { tab = b.dataset.tab; render(); }

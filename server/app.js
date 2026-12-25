@@ -94,7 +94,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
   // The token travels in a header so it does not end up in server access logs.
   app.get('/api/track', limit(3000, 1), limit(30, 1, { keyGenerator: req => sha(req.get('X-Tracking-Token') || '') }), async (req, res) => {
     const o = (await pool.query(`select queue_number "queueNumber",point_label "point",(select pickup_note from shops s where s.id=o.shop_id) "pickupNote",status,order_type "orderType",total,created_at "createdAt",
-      (select reason from order_status_history h where h.order_id=o.id and h.status in('rejected','cancelled') limit 1) reason, ${ITEMS}
+      exists(select 1 from feedback f where f.order_id=o.id) rated, (select reason from order_status_history h where h.order_id=o.id and h.status in('rejected','cancelled') limit 1) reason, ${ITEMS}
       from orders o where token_hash=$1`, [sha(req.get('X-Tracking-Token') || '')])).rows[0];
     if (!o) throw fail(404, 'Order not found');
     res.json(o);
@@ -111,6 +111,24 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     if ((await pool.query('select count(*)::int n from push_subscriptions where order_id=$1 and endpoint<>$2', [o.id, s.endpoint])).rows[0].n >= 3) throw fail(409, 'Too many devices for this order');
     await pool.query('insert into push_subscriptions values($1,$2,$3,$4) on conflict(order_id,endpoint) do update set p256dh=$3,auth=$4', [o.id, s.endpoint, s.keys.p256dh, s.keys.auth]);
     res.status(201).json({ ok: true });
+  });
+
+  app.post('/api/track/feedback', limit(100, 10), async (req, res) => {
+    const stars = z.number().int().min(1).max(5);
+    const f = z.object({ rating: stars, shopRating: stars.nullable().default(null), comment: z.string().trim().max(400).default('') }).strict().parse(req.body);
+    const o = (await pool.query("select id from orders where token_hash=$1 and status='completed'", [sha(req.get('X-Tracking-Token') || '')])).rows[0];
+    if (!o) throw fail(409, 'You can rate an order after it is completed');
+    await pool.query('insert into feedback(order_id,rating,shop_rating,comment) values($1,$2,$3,$4) on conflict do nothing', [o.id, f.rating, f.shopRating, f.comment]);
+    res.status(201).json({ ok: true });
+  });
+
+  app.post('/api/staff/pos', auth(), async (req, res) => {
+    const { payment, ...order } = req.body;
+    const out = await createOrder(req.user.shop_id, z.string().uuid().parse(req.get('Idempotency-Key')), Order.parse(order),
+      { userId: req.user.id, payment: z.enum(['cash', 'gcash', 'card']).parse(payment) });
+    if (!out.duplicate) changed(req.user.shop_id);
+    const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+    res.status(201).json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
   });
 
   app.post('/api/messages', limit(5, 10), async (req, res) => {
@@ -136,7 +154,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
   });
   app.get('/api/staff/me', auth(), (req, res) => res.json({ name: req.user.name, role: req.user.role }));
   app.get('/api/staff/orders', auth(), async (req, res) => {
-    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
+    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",source,payment_method "payment",order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
       from orders o where shop_id=$1 and (status not in('completed','rejected','cancelled') or created_at>now()-interval '24 hours') order by created_at limit 300`, [req.user.shop_id]);
     res.json(rows);
   });
@@ -186,7 +204,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'staff.js', 'shop.js', 'track.html'])
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'app.css', 'order.html', 'pos.html', 'display.html', 'staff.js', 'shop.js', 'track.html'])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 

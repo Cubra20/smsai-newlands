@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Counter · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
+</head>
+<body data-page="pos">
+<main>
+  <div class="shophead"><h1>Counter</h1><p><a class="ghost" href="manage.html">Order board</a> <button class="ghost" id="screenbtn">Customer screen</button></p><input id="q" type="search" placeholder="Search the menu" aria-label="Search the menu"><div class="cats" id="tabs"></div></div>
+  <div id="items"></div>
+</main>
+<b id="count" hidden>0</b>
+<dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><div id="db"></div>
+  <div class="acts"><button value="x" class="ghost">Cancel</button><button value="ok" class="pill dark">Add to order</button></div></form></dialog>
+<script src="shop.js"></script>
+</body>
+</html>

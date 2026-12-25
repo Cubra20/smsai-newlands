@@ -40,18 +40,19 @@ async function refresh() {
 function render() {
   const n = s => orders.filter(o => o.status === s).length;
   $('#stats').innerHTML = ['awaiting_confirmation', 'confirmed', 'preparing', 'ready'].map(s => `<div><b>${n(s)}</b> ${LABEL[s]}</div>`).join('');
-  const f = $('#filter').value, q = $('#find').value.trim().toLowerCase();
-  const list = orders.filter(o => (q ? `${o.queueNumber} ${o.customerName || ''}`.toLowerCase().includes(q)
-    : f === 'active' ? NEXT[o.status] : f === 'stopped' ? ['rejected', 'cancelled'].includes(o.status) : o.status === f));
+  const q = $('#find').value.trim().toLowerCase();
   const btn = (o, status, label, cls = 'ghost') => `<button class="${cls}" data-act="status" data-id="${o.id}" data-v="${status}">${label}</button>`;
-  $('#orders').innerHTML = list.map(o => `<article style="border:1px solid;border-radius:12px;padding:1rem;margin:.75rem 0">
-    <h3>${esc(o.queueNumber)} · ${LABEL[o.status]}</h3>
+  const card = o => `<article class="ticket s-${o.status}">
+    <header><h3>${esc(o.queueNumber)}</h3><span class="tag">${o.source === 'counter' ? 'Walk-in' : 'QR'}</span><span class="tag st">${LABEL[o.status]}</span></header>
     <p>${[o.customerName, o.orderType === 'dine_in' ? 'Dine in' : 'Pickup', o.point, new Date(o.createdAt).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })].filter(Boolean).map(esc).join(' · ')}</p>
-    <ul>${o.items.map(i => `<li><b>${i.quantity} × ${esc(i.name)}</b> ${esc(i.options.join(', '))}${i.note ? `<br><em>Note: ${esc(i.note)}</em>` : ''}</li>`).join('')}</ul>
-    <p>Total ₱${Number(o.total)} (pay at counter)</p>
-    ${NEXT[o.status] ? btn(o, ...NEXT[o.status], 'pill dark') : ''}
-    ${o.status === 'awaiting_confirmation' ? btn(o, 'rejected', 'Reject') : ''}
-    ${NEXT[o.status] && user.role !== 'staff' ? btn(o, 'cancelled', 'Cancel order') : ''}</article>`).join('') || '<p>No orders here.</p>';
+    <ul>${o.items.map(i => `<li><b>${i.quantity} × ${esc(i.name)}</b><br>${i.options.map(x => `<span class="chip">${esc(x)}</span>`).join('')}${i.note ? `<em>Note: ${esc(i.note)}</em>` : ''}</li>`).join('')}</ul>
+    <p>Total <b>₱${Number(o.total)}</b> · ${o.source === 'counter' ? 'paid ' + esc(o.payment) : 'pay at counter'}</p>
+    <footer>${o.status === 'awaiting_confirmation' ? btn(o, 'rejected', 'Reject') : ''}${NEXT[o.status] && user.role !== 'staff' ? btn(o, 'cancelled', 'Cancel') : ''}${NEXT[o.status] ? btn(o, ...NEXT[o.status], 'pill dark') : ''}</footer></article>`;
+  $('#orders').innerHTML = [['New QR orders', ['awaiting_confirmation']], ['Now', ['confirmed', 'preparing']], ['Ready / Done', ['ready', 'completed']]].map(([title, states]) => {
+    const list = orders.filter(o => states.includes(o.status) && (!q || `${o.queueNumber} ${o.customerName || ''}`.toLowerCase().includes(q)));
+    if (title.startsWith('Ready')) list.sort((a, b) => (a.status !== 'ready') - (b.status !== 'ready'));
+    return `<section class="col"><h4>${title}<b>${list.length}</b></h4>${list.map(card).join('') || '<p>No orders.</p>'}</section>`;
+  }).join('');
 }
 
 async function loadStock() {
@@ -95,7 +96,6 @@ document.addEventListener('click', async e => {
   try { await acts[b.dataset.act](b); } catch (err) { alert(err.message); await refresh(); }
   busy = false; b.disabled = false;
 });
-$('#filter').addEventListener('change', render);
 $('#find').addEventListener('input', render);
 $('#gform').addEventListener('submit', async e => {
   e.preventDefault(); $('#gerr').textContent = '';
