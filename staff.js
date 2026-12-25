@@ -46,8 +46,8 @@ function render() {
     <header><h3>${esc(o.queueNumber)}</h3><span class="tag">${o.source === 'counter' ? 'Walk-in' : 'QR'}</span><span class="tag st">${LABEL[o.status]}</span></header>
     <p>${[o.customerName, o.orderType === 'dine_in' ? 'Dine in' : 'Pickup', o.point, new Date(o.createdAt).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })].filter(Boolean).map(esc).join(' · ')}</p>
     <ul>${o.items.map(i => `<li><b>${i.quantity} × ${esc(i.name)}</b><br>${i.options.map(x => `<span class="chip">${esc(x)}</span>`).join('')}${i.note ? `<em>Note: ${esc(i.note)}</em>` : ''}</li>`).join('')}</ul>
-    <p>Total <b>₱${Number(o.total)}</b> · ${o.source === 'counter' ? 'paid ' + esc(o.payment) : 'pay at counter'}</p>
-    <footer>${o.status === 'awaiting_confirmation' ? btn(o, 'rejected', 'Reject') : ''}${NEXT[o.status] && user.role !== 'staff' ? btn(o, 'cancelled', 'Cancel') : ''}${NEXT[o.status] ? btn(o, ...NEXT[o.status], 'pill dark') : ''}</footer></article>`;
+    <p>Total <b>₱${Number(o.total)}</b> · ${o.paid ? 'paid ' + esc(o.payment) : '<b>UNPAID</b>'}</p>
+    <footer>${o.status === 'awaiting_confirmation' ? btn(o, 'rejected', 'Reject') : ''}${NEXT[o.status] && user.role !== 'staff' ? btn(o, 'cancelled', 'Cancel') : ''}${o.status === 'confirmed' && !o.paid ? '<a class="pill dark" href="pos.html">Take payment</a>' : NEXT[o.status] ? btn(o, ...NEXT[o.status], 'pill dark') : ''}</footer></article>`;
   $('#orders').innerHTML = [['New QR orders', ['awaiting_confirmation']], ['Now', ['confirmed', 'preparing']], ['Ready / Done', ['ready', 'completed']]].map(([title, states]) => {
     const list = orders.filter(o => states.includes(o.status) && (!q || `${o.queueNumber} ${o.customerName || ''}`.toLowerCase().includes(q)));
     if (title.startsWith('Ready')) list.sort((a, b) => (a.status !== 'ready') - (b.status !== 'ready'));

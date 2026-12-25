@@ -9,11 +9,13 @@
 <body data-page="pos">
 <main>
   <div class="shophead"><h1>Counter</h1><p><a class="ghost" href="manage.html">Order board</a> <button class="ghost" id="screenbtn">Customer screen</button></p><input id="q" type="search" placeholder="Search the menu" aria-label="Search the menu"><div class="cats" id="tabs"></div></div>
+  <div id="queue" aria-live="polite"></div>
   <div id="items"></div>
 </main>
 <b id="count" hidden>0</b>
 <dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><div id="db"></div>
   <div class="acts"><button value="x" class="ghost">Cancel</button><button value="ok" class="pill dark">Add to order</button></div></form></dialog>
 <script src="shop.js"></script>
+<script src="pos.js"></script>
 </body>
 </html>
