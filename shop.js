@@ -39,8 +39,8 @@ function picture(p) {
 document.addEventListener('error', e => {
   const im = e.target; if (!im.dataset?.next) return;
   const list = JSON.parse(im.dataset.next), next = list.shift();
-  if (next) im.dataset.next = JSON.stringify(list); else { delete im.dataset.next; im.className = 'def'; }
-  im.src = next || 'images/logo.png.png';
+  if (next) im.dataset.next = JSON.stringify(list); else { delete im.dataset.next; im.className = 'none'; }
+  if (next) im.src = next;
 }, true);
 
 function renderCart() {
