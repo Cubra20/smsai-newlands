@@ -38,3 +38,8 @@ Shop settings and staff accounts are admin-only. Archive products and categories
 Run `npm run migrate`. QR ordering: `/order.html`. Counter: `/pos.html` (sign in first). Board: `/manage.html`. Dashboard: `/admin.html`.
 Second screen: allow pop-ups, drag the customer window to the second monitor and press F11. It works only for a monitor on the same computer and browser.
 GCash and card are recorded only; take those payments on your own terminal.
+
+## Paying and changing site orders
+Run `npm run migrate`. On `/pos.html`, pick a site order, change it if asked, then confirm payment.
+An order must be paid before "Start preparing", and cannot be edited after payment.
+To change a drink's size or add-ons, remove the line and add it again. An edited order uses current menu prices.

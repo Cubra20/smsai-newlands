@@ -6,6 +6,71 @@ const cents = v => Math.round(Number(v) * 100);
 // Derived, so a retried checkout gets the same link without the token being stored.
 const tokenFor = id => crypto.createHmac('sha256', process.env.TOKEN_SECRET).update(id).digest('base64url');
 
+// Prices the items from the database and takes them out of stock.
+async function takeItems(c, shopId, items) {
+    const lines = []; let total = 0;
+    // Sorted so two orders always lock products in the same order.
+    for (const it of [...items].sort((a, b) => a.productId - b.productId)) {
+      const p = (await c.query(`update products p set stock=stock-$2 from categories g where p.id=$1 and g.id=p.category_id and g.shop_id=$3
+        and p.available and not p.archived and not g.archived and p.stock>=$2 returning p.name,p.price`, [it.productId, it.quantity, shopId])).rows[0];
+      if (!p) throw fail(409, 'An item is unavailable or has too little stock');
+      const opts = (await c.query(`select o.id,o.name,o.price,o.available,g.id gid,g.name gname,g.min_select,g.max_select
+        from product_modifier_groups pg join modifier_groups g on g.id=pg.group_id join modifier_options o on o.group_id=g.id where pg.product_id=$1`, [it.productId])).rows;
+      const chosen = [...new Set(it.options)].map(id => opts.find(o => o.id === id && o.available));
+      if (chosen.includes(undefined)) throw fail(400, `An option is not available for ${p.name}`);
+      for (const g of opts) {
+        const n = chosen.filter(o => o.gid === g.gid).length;
+        if (n < g.min_select || n > g.max_select) throw fail(400, `Check the "${g.gname}" choice for ${p.name}`);
+      }
+      const unit = cents(p.price) + chosen.reduce((s, o) => s + cents(o.price), 0);
+      total += unit * it.quantity;
+      lines.push({ id: it.productId, name: p.name, unit, qty: it.quantity, chosen, note: it.note });
+    }
+    return { lines, total };
+}
+async function saveItems(c, id, lines) {
+    for (const l of lines) {
+      const item = (await c.query('insert into order_items(order_id,product_id,name,unit_price,quantity,line_total,note) values($1,$2,$3,$4,$5,$6,$7) returning id',
+        [id, l.id, l.name, l.unit / 100, l.qty, l.unit * l.qty / 100, l.note])).rows[0];
+      for (const o of l.chosen) await c.query('insert into order_item_modifiers(order_item_id,name,price) values($1,$2,$3)', [item.id, o.name, o.price]);
+    }
+}
+
+const restock = (c, id) => c.query(`update products p set stock=p.stock+x.q from (select product_id,sum(quantity)::int q from order_items where order_id=$1 group by product_id) x where p.id=x.product_id`, [id]);
+
+// Staff may change or take payment for an order only while it is unpaid and not yet being made.
+async function openOrder(c, user, id, revision) {
+  const o = (await c.query('select status,paid_at,revision,total from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
+  if (!o) throw fail(404, 'Order not found');
+  if (o.paid_at || !['awaiting_confirmation', 'confirmed'].includes(o.status)) throw fail(409, 'This order is already paid or being made');
+  if (o.revision !== revision) throw fail(409, 'Someone else changed this order. Open it again.');
+  return o;
+}
+
+async function editOrder(user, id, revision, items) {
+  return tx(async c => {
+    const o = await openOrder(c, user, id, revision);
+    await restock(c, id);
+    await c.query('delete from order_item_modifiers where order_item_id in(select id from order_items where order_id=$1)', [id]);
+    await c.query('delete from order_items where order_id=$1', [id]);
+    const { lines, total } = await takeItems(c, user.shop_id, items);
+    await saveItems(c, id, lines);
+    await c.query('update orders set total=$2,revision=revision+1 where id=$1', [id, total / 100]);
+    await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,$2,$3,$4)", [id, o.status, user.id, `Edited: total ${o.total} to ${(total / 100).toFixed(2)}`]);
+    return { total: (total / 100).toFixed(2), revision: revision + 1 };
+  });
+}
+
+async function payOrder(user, id, revision, payment, cash) {
+  return tx(async c => {
+    const o = await openOrder(c, user, id, revision);
+    if (payment === 'cash' && !(cents(cash) >= cents(o.total))) throw fail(400, `Cash received is less than ${o.total}`);
+    const q = (await c.query("update orders set paid_at=now(),payment_method=$2,status='confirmed',revision=revision+1 where id=$1 returning queue_number", [id, payment])).rows[0];
+    await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,'confirmed',$2,$3)", [id, user.id, 'Paid: ' + payment]);
+    return { queueNumber: q.queue_number, total: o.total, change: payment === 'cash' ? (cents(cash) - cents(o.total)) / 100 : null, token: tokenFor(id) };
+  });
+}
+
 async function createOrder(shopId, key, body, counter) {
   const hash = sha(JSON.stringify(body));
   return tx(async c => {
@@ -26,36 +91,15 @@ async function createOrder(shopId, key, body, counter) {
     if (!shop.order_types.includes(body.orderType)) throw fail(400, 'That order type is not offered');
     const point = body.qr && (await c.query('select label from shop_qr_codes where code=$1 and shop_id=$2 and active', [body.qr, shopId])).rows[0];
     if (body.qr && !point) throw fail(400, 'This QR code is no longer valid. Please ask at the counter.');
-    const lines = []; let total = 0;
-    // Sorted so two orders always lock products in the same order.
-    for (const it of [...body.items].sort((a, b) => a.productId - b.productId)) {
-      const p = (await c.query(`update products p set stock=stock-$2 from categories g where p.id=$1 and g.id=p.category_id and g.shop_id=$3
-        and p.available and not p.archived and not g.archived and p.stock>=$2 returning p.name,p.price`, [it.productId, it.quantity, shopId])).rows[0];
-      if (!p) throw fail(409, 'An item is unavailable or has too little stock');
-      const opts = (await c.query(`select o.id,o.name,o.price,o.available,g.id gid,g.name gname,g.min_select,g.max_select
-        from product_modifier_groups pg join modifier_groups g on g.id=pg.group_id join modifier_options o on o.group_id=g.id where pg.product_id=$1`, [it.productId])).rows;
-      const chosen = [...new Set(it.options)].map(id => opts.find(o => o.id === id && o.available));
-      if (chosen.includes(undefined)) throw fail(400, `An option is not available for ${p.name}`);
-      for (const g of opts) {
-        const n = chosen.filter(o => o.gid === g.gid).length;
-        if (n < g.min_select || n > g.max_select) throw fail(400, `Check the "${g.gname}" choice for ${p.name}`);
-      }
-      const unit = cents(p.price) + chosen.reduce((s, o) => s + cents(o.price), 0);
-      total += unit * it.quantity;
-      lines.push({ id: it.productId, name: p.name, unit, qty: it.quantity, chosen, note: it.note });
-    }
+    const { lines, total } = await takeItems(c, shopId, body.items);
     const number = shop.queue_prefix + String(q.n).padStart(3, '0');
     const id = crypto.randomUUID(), token = tokenFor(id);
     await c.query(`insert into orders(id,shop_id,business_date,queue_number,customer_name,mobile,order_type,note,total,token_hash,idempotency_key,request_hash,point_label)
       values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [id, shopId, q.d, number, body.name, body.mobile, body.orderType, body.note, total / 100, sha(token), key, hash, point?.label]);
-    for (const l of lines) {
-      const item = (await c.query('insert into order_items(order_id,product_id,name,unit_price,quantity,line_total,note) values($1,$2,$3,$4,$5,$6,$7) returning id',
-        [id, l.id, l.name, l.unit / 100, l.qty, l.unit * l.qty / 100, l.note])).rows[0];
-      for (const o of l.chosen) await c.query('insert into order_item_modifiers(order_item_id,name,price) values($1,$2,$3)', [item.id, o.name, o.price]);
-    }
+    await saveItems(c, id, lines);
     // A counter order is already accepted and paid to the person who keyed it in.
     const status = counter ? 'confirmed' : 'awaiting_confirmation';
-    if (counter) await c.query("update orders set source='counter',status=$2,payment_method=$3 where id=$1", [id, status, counter.payment]);
+    if (counter) await c.query("update orders set source='counter',status=$2,payment_method=$3,paid_at=now() where id=$1", [id, status, counter.payment]);
     await c.query('insert into order_status_history(order_id,status,actor) values($1,$2,$3)', [id, status, counter?.userId]);
     return { queueNumber: number, total: (total / 100).toFixed(2), token };
   });
@@ -66,10 +110,11 @@ const NEXT = { awaiting_confirmation: ['confirmed', 'rejected', 'cancelled'], co
 
 async function setStatus(user, id, status, reason) {
   return tx(async c => {
-    const o = (await c.query('select status from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
+    const o = (await c.query('select status,paid_at from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
     if (!o) throw fail(404, 'Order not found');
     if (o.status === status) return { status, unchanged: true };
     if (!NEXT[o.status]?.includes(status)) throw fail(409, `Cannot change ${o.status} to ${status}`);
+    if (status === 'preparing' && !o.paid_at) throw fail(409, 'Take payment at the counter first');
     if (status === 'cancelled' && user.role === 'staff') throw fail(403, 'Only a manager or admin can cancel');
     if (['rejected', 'cancelled'].includes(status)) {
       if (!reason) throw fail(400, 'A reason is required');
@@ -82,6 +127,6 @@ async function setStatus(user, id, status, reason) {
   });
 }
 
-const ITEMS = `(select json_agg(json_build_object('name',i.name,'quantity',i.quantity,'unitPrice',i.unit_price,'lineTotal',i.line_total,'note',i.note,
+const ITEMS = `(select json_agg(json_build_object('productId',i.product_id,'name',i.name,'quantity',i.quantity,'unitPrice',i.unit_price,'lineTotal',i.line_total,'note',i.note,
   'options',(select coalesce(json_agg(m.name),'[]') from order_item_modifiers m where m.order_item_id=i.id))) from order_items i where i.order_id=o.id) items`;
-module.exports = { createOrder, setStatus, ITEMS, sha, fail, tokenFor };
+module.exports = { createOrder, setStatus, ITEMS, sha, fail, tokenFor, editOrder, payOrder };

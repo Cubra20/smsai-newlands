@@ -35,3 +35,6 @@ body[data-page="pos"] #drawer [data-act="drawer"],body[data-page="pos"] #cmobile
 .stars input:checked~label,.stars label:hover,.stars label:hover~label{color:var(--gold);} .stars input:focus-visible+label{outline:2px solid var(--dark);}
 [hidden]{display:none!important;}
 .shophead a.ghost{color:#fff;text-decoration:none;}
+.sites{margin:1rem 1rem 0;} .sites>div{display:flex;gap:.5rem;overflow-x:auto;padding-top:.5rem;}
+.sites button{flex:0 0 210px;text-align:left;border-radius:12px;} .sites button.on{background:var(--gold);}
+.sites small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
