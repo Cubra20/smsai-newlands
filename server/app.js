@@ -4,7 +4,7 @@ const path = require('path');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const { pool } = require('./db');
-const { createOrder, setStatus, ITEMS, sha, fail } = require('./orders');
+const { createOrder, setStatus, ITEMS, sha, fail, editOrder, payOrder, tokenFor } = require('./orders');
 
 const id = z.coerce.number().int().positive().max(2147483647);
 const text = max => z.string().trim().min(1).max(max);
@@ -131,6 +131,21 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     res.status(201).json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
   });
 
+  const orderId = req => z.string().uuid().parse(req.params.id);
+  app.post('/api/staff/orders/:id/edit', auth(), async (req, res) => {
+    const b = z.object({ revision: z.number().int(), items: Order.shape.items }).strict().parse(req.body);
+    const out = await editOrder(req.user, orderId(req), b.revision, b.items);
+    changed(req.user.shop_id);
+    res.json(out);
+  });
+  app.post('/api/staff/orders/:id/pay', auth(), async (req, res) => {
+    const b = z.object({ revision: z.number().int(), payment: z.enum(['cash', 'gcash', 'card']), cash: z.number().min(0).max(1000000).default(0) }).strict().parse(req.body);
+    const out = await payOrder(req.user, orderId(req), b.revision, b.payment, b.cash);
+    changed(req.user.shop_id);
+    const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+    res.json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
+  });
+
   app.post('/api/messages', limit(5, 10), async (req, res) => {
     const m = z.object({ name: text(40), email: z.string().email().max(120), body: text(400) }).strict().parse(req.body);
     await pool.query('insert into messages(shop_id,name,email,body) values(1,$1,$2,$3)', [m.name, m.email, m.body]);
@@ -154,7 +169,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
   });
   app.get('/api/staff/me', auth(), (req, res) => res.json({ name: req.user.name, role: req.user.role }));
   app.get('/api/staff/orders', auth(), async (req, res) => {
-    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",source,payment_method "payment",order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
+    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",source,payment_method "payment",revision,paid_at is not null paid,order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
       from orders o where shop_id=$1 and (status not in('completed','rejected','cancelled') or created_at>now()-interval '24 hours') order by created_at limit 300`, [req.user.shop_id]);
     res.json(rows);
   });
@@ -204,7 +219,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'app.css', 'order.html', 'pos.html', 'display.html', 'staff.js', 'shop.js', 'track.html'])
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'app.css', 'order.html', 'pos.html', 'display.html', 'pos.js', 'staff.js', 'shop.js', 'track.html'])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 
