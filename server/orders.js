@@ -11,7 +11,8 @@ const tokenFor = id => crypto.createHmac('sha256', process.env.TOKEN_SECRET).upd
 async function takeItems(c, shopId, items) {
     const lines = []; let total = 0;
     // Sorted so two orders always lock products in the same order.
-    for (const it of [...items].sort((a, b) => a.productId - b.productId)) {
+    for (const it of [...items].sort((a, b) => (a.productId || 0) - (b.productId || 0))) {
+      if (it.custom) { const unit = cents(it.custom.price); total += unit * it.quantity; lines.push({ id: null, name: it.custom.name, unit, qty: it.quantity, chosen: [], note: it.note || '' }); continue; }
       const p = (await c.query(`update products p set stock=stock-$2 from categories g where p.id=$1 and g.id=p.category_id and g.shop_id=$3
         and p.available and not p.archived and not g.archived and p.stock>=$2 returning p.name,p.price`, [it.productId, it.quantity, shopId])).rows[0];
       if (!p) throw fail(409, 'An item is unavailable or has too little stock');
@@ -40,6 +41,15 @@ async function saveItems(c, id, lines) {
 const restock = (c, id) => c.query(`update products p set stock=p.stock+x.q from (select product_id,sum(quantity)::int q from order_items where order_id=$1 group by product_id) x where p.id=x.product_id`, [id]);
 
 // Staff may change or take payment for an order only while it is unpaid and not yet being made.
+// A counter discount. Who gave it and why is kept in the order history.
+async function discount(c, user, id, d) {
+  if (!d) return;
+  const r = await c.query('update orders set discount=$2,discount_reason=$3,total=total-$2 where id=$1 and total>=$2 returning total,status', [id, d.amount, d.reason]);
+  if (!r.rowCount) throw fail(400, 'The discount is more than the total');
+  await c.query('insert into order_status_history(order_id,status,actor,reason) values($1,$2,$3,$4)', [id, r.rows[0].status, user, `Discount ${d.amount}: ${d.reason}`]);
+}
+const drawer = (c, id) => c.query("update print_jobs set drawer=true where order_id=$1 and kind='receipt' and status='pending'", [id]);
+
 async function openOrder(c, user, id, revision) {
   const o = (await c.query('select status,paid_at,revision,total from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
   if (!o) throw fail(404, 'Order not found');
@@ -62,13 +72,16 @@ async function editOrder(user, id, revision, items) {
   });
 }
 
-async function payOrder(user, id, revision, payment, cash) {
+async function payOrder(user, id, revision, payment, cash, off) {
   return tx(async c => {
     const o = await openOrder(c, user, id, revision);
+    await discount(c, user.id, id, off);
+    if (off) o.total = ((cents(o.total) - cents(off.amount)) / 100).toFixed(2);
     if (payment === 'cash' && !(cents(cash) >= cents(o.total))) throw fail(400, `Cash received is less than ${o.total}`);
     const q = (await c.query("update orders set paid_at=now(),payment_method=$2,status='confirmed',revision=revision+1 where id=$1 returning queue_number", [id, payment])).rows[0];
     await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,'confirmed',$2,$3)", [id, user.id, 'Paid: ' + payment]);
     await queuePrint(c, user.shop_id, id);
+    if (payment === 'cash') await drawer(c, id);
     return { queueNumber: q.queue_number, total: o.total, change: payment === 'cash' ? (cents(cash) - cents(o.total)) / 100 : null, token: tokenFor(id) };
   });
 }
@@ -104,8 +117,12 @@ async function createOrder(shopId, key, body, counter) {
     if (counter) await c.query("update orders set source='counter',status=$2,payment_method=$3,paid_at=now() where id=$1", [id, status, counter.payment]);
     await c.query('insert into order_status_history(order_id,status,actor) values($1,$2,$3)', [id, status, counter?.userId]);
     if (body.smsOptIn && body.mobile) await c.query('update orders set sms_opt_in=true where id=$1', [id]);
-    if (counter) await queuePrint(c, shopId, id);
-    return { queueNumber: number, total: (total / 100).toFixed(2), token };
+    if (counter) {
+      await discount(c, counter.userId, id, counter.discount);
+      await queuePrint(c, shopId, id);
+      if (counter.payment === 'cash') await drawer(c, id);
+    }
+    return { queueNumber: number, total: ((total - cents(counter?.discount?.amount || 0)) / 100).toFixed(2), token };
   });
 }
 
@@ -132,6 +149,6 @@ async function setStatus(user, id, status, reason) {
   });
 }
 
-const ITEMS = `(select json_agg(json_build_object('productId',i.product_id,'name',i.name,'quantity',i.quantity,'unitPrice',i.unit_price,'lineTotal',i.line_total,'note',i.note,
+const ITEMS = `(select json_agg(json_build_object('productId',i.product_id,'price',i.unit_price,'name',i.name,'quantity',i.quantity,'unitPrice',i.unit_price,'lineTotal',i.line_total,'note',i.note,
   'options',(select coalesce(json_agg(m.name),'[]') from order_item_modifiers m where m.order_item_id=i.id))) from order_items i where i.order_id=o.id) items`;
 module.exports = { createOrder, setStatus, ITEMS, sha, fail, tokenFor, editOrder, payOrder };

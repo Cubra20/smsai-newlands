@@ -1,26 +1,82 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Your order · Newland’s Café</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="theme.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer screen · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#faf7f2;color:#2b1c12;height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;font-size:clamp(14px,1.3vw,20px)}
+header{display:grid;grid-template-columns:1fr auto 1fr;gap:1em;align-items:center;padding:1em 2em;border-bottom:1px solid #e9e1d6}
+header h1{font-size:1.5em;text-align:center} header>div:last-child{text-align:right} #time{font-size:1.3em;display:block} .live{color:#2f7d4a}
+main{display:grid;grid-template-columns:1fr 1fr;gap:1.6em;padding:1.6em 2em;min-height:0}
+section{display:flex;flex-direction:column;gap:1em;min-height:0}
+.card{background:#fff;border:1px solid #e9e1d6;border-radius:14px;padding:1em 1.4em}
+.order{flex:1} .between{display:flex;justify-content:space-between;align-items:center;gap:1em}
+#lines{flex:1;min-height:0;overflow-y:auto;margin:.6em 0}
+.line{display:flex;gap:1em;align-items:center;border-top:1px solid #e9e1d6;padding:.8em 0} .line>div:last-child{flex:1;min-width:0}
+.ph{width:4.6em;height:4.6em;flex:none;border-radius:8px;background:#efe6da;display:grid;place-items:center;position:relative;overflow:hidden;font-size:1em}
+.ph::before{content:"☕";font-size:2em} .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;color:transparent;font-size:0} .ph img.none{display:none}
+.line b{font-size:1.15em} small{color:#75665a;font-size:.9em;display:block}
+dl div{display:flex;gap:.8em;padding:.2em 0} dt{flex:1;display:flex;gap:.8em} dt::after{content:"";flex:1;border-bottom:1px dashed #d8ccbc;margin-bottom:.35em} dd{font-weight:700}
+.due{text-align:center;background:#f6eee3;border:2px solid #8a4b28;border-radius:14px;padding:1.2em} .due strong{display:block;font-size:3.8em;font-weight:800;line-height:1.2}
+.due h3{color:#8a4b28;font-size:1em} .pill{display:inline-block;background:#e9dac8;color:#6b3818;border-radius:99px;padding:.3em 1em;font-weight:700;margin:.3em}
+.methods{display:flex;flex-wrap:wrap;gap:.6em 2em;margin-top:.5em}
+.promo{background:#f6eee3;display:flex;gap:1.2em;align-items:center} .promo>div:first-child{flex:1} .promo h3{font-size:1.25em}
+.qr{width:7em;text-align:center;flex:none} .qr svg{width:5.5em;height:5.5em}
+.center{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.5em}
+.center strong{font-size:7em;line-height:1.1;color:#8a4b28} .center .qr{width:12em} .center .qr svg{width:11em;height:11em}
+footer{text-align:center;padding:1em;border-top:1px solid #e9e1d6} footer b{display:block;font-size:1.1em}
+@media(min-width:801px){main{padding:1em 2em} section{gap:.6em} section .card{padding:.7em 1.2em} .due{padding:.6em} .due strong{font-size:3.2em} .promo{min-height:0} .qr{width:6.5em} .qr svg{width:4.6em;height:4.6em} .center .qr{width:12em} .center .qr svg{width:10em;height:10em}}
+@media(max-width:800px){body{display:block;height:auto} header{grid-template-columns:1fr auto} header h1{display:none} main{grid-template-columns:1fr;padding:1em}}
+</style>
 </head>
-<body style="background:var(--dark);color:#fff;text-align:center;font-size:1.3rem">
-<main id="d" style="max-width:640px;margin:auto;padding:2rem" aria-live="polite"></main>
+<body>
+<header><div><b id="shop">☕ Newland’s Café</b><small id="address"></small></div><h1>WELCOME · ORDER SUMMARY</h1><div><b id="time"></b><span id="table"></span> <span class="live">● Counter active</span></div></header>
+<main id="d" aria-live="polite"></main>
+<footer><b id="msg"></b><small id="foot">Newland’s Café · Every cup helps a student learn</small></footer>
 <script>
-const d = document.getElementById('d'), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const peso = n => '₱' + Number(n).toLocaleString('en-PH');
-const channel = new BroadcastChannel('nl-pos');
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const money = n => '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let shop = {}, last = { type: 'cart', lines: [] };
+// A missing picture tries the next file name, then shows the cup.
+document.addEventListener('error', e => {
+  const im = e.target; if (!im.dataset?.next) return;
+  const list = JSON.parse(im.dataset.next), next = list.shift();
+  if (next) { im.dataset.next = JSON.stringify(list); im.src = next; } else im.className = 'none';
+}, true);
+const promo = qr => (shop.promoTitle || qr) ? `<div class="card promo"><div>${shop.promoTitle ? `<h3>${esc(shop.promoTitle)}</h3><p>${esc(shop.promoText)}</p>` : '<h3>Follow your order</h3><p>Scan the code with your phone.</p>'}</div>${qr ? `<div class="qr">${qr}<small>Scan to track order</small></div>` : ''}</div>` : '';
 function draw(m) {
-  if (m.type === 'done') d.innerHTML = `<h2>Thank you!</h2><p>Your queue number</p><h1 style="font-size:7rem;margin:0">${esc(m.number)}</h1><p>Total ${peso(m.total)}${m.change != null ? ' · Change ' + peso(m.change) : ''}</p>
-    <div style="width:220px;margin:auto">${m.qrSvg}</div><p>Scan to follow your order and rate it</p>`;
-  else if (m.lines.length) d.innerHTML = '<h2>Your order</h2>' + m.lines.map(l => `<p style="display:flex;justify-content:space-between;text-align:left"><span>${l.quantity} × ${esc(l.name)}<br><small>${esc(l.options)}</small></span><span>${peso(l.amount)}</span></p>`).join('') + `<hr><h1>${peso(m.total)}</h1>`;
-  else d.innerHTML = '<img src="images/logo.png.png" alt="" width="140" onerror="this.remove()"><h1>Welcome to Newland’s</h1><p>Every cup helps a student learn.</p>';
+  last = m;
+  const type = m.orderType === 'dine_in' ? 'Dine-in' : 'Pickup', where = [type, m.point].filter(Boolean).map(esc).join(' · ');
+  $('#table').textContent = m.point || '';
+  if (m.type === 'done') {
+    $('#d').innerHTML = `<div class="center"><h2>Payment received. Thank you!</h2><p>Your queue number</p><strong>${esc(m.number)}</strong><p>Total ${money(m.total)}${m.change != null ? ' · Change ' + money(m.change) : ''}</p><div class="qr">${m.qrSvg || ''}<small>Scan to track and rate your order</small></div></div>`;
+    $('#msg').textContent = 'Please claim your receipt. We’ll call your number when it’s ready.';
+  } else if (!m.lines.length) {
+    $('#d').innerHTML = `<div class="center"><h2 style="font-size:2.4em">Welcome to ${esc(shop.name || 'Newland’s Café')}</h2><p>Order at the counter, or scan the QR code on your table.</p>${promo('')}</div>`;
+    $('#msg').textContent = '';
+  } else {
+    const vat = Number(shop.vatRate) || 0, row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`, count = m.lines.reduce((s, l) => s + l.quantity, 0);
+    $('#d').innerHTML = `<section><div class="card order" style="display:flex;flex-direction:column;min-height:0"><div class="between"><h2>YOUR ORDER</h2><span>(${count} item${count > 1 ? 's' : ''})</span></div><small>${where}</small>
+      <div id="lines">${m.lines.map(l => `<div class="line"><div class="ph">${l.img}</div><div><div class="between"><b>${l.quantity}× ${esc(l.name)}</b><b>${money(l.amount)}</b></div>${[...l.options, l.note && 'Note: ' + l.note].filter(Boolean).map(x => `<small>• ${esc(x)}</small>`).join('')}</div></div>`).join('')}</div>
+      <dl>${row('Subtotal', money(m.subtotal))}${vat ? row(`VAT ${vat}% (included)`, money(m.total * vat / (100 + vat))) : ''}${row('Service charge', money(0))}${row('Discount', money(m.discount))}</dl></div></section>
+      <section><h2>TOTAL &amp; CHECKOUT</h2><div class="due"><h3>TOTAL AMOUNT DUE</h3><strong>${money(m.total)}</strong><span class="pill">${m.number ? 'QUEUE NUMBER: ' + esc(m.number) : 'Queue number after payment'}</span><p>${where} · Pending payment</p></div>
+      <div class="card"><h4>ACCEPTED PAYMENT METHODS</h4><div class="methods"><span>💵 Cash</span><span>💳 Debit / Credit card</span><span>📱 GCash / Maya</span><span>▦ QR Pay</span></div></div>${promo(m.qrSvg)}</section>`;
+    $('#lines').scrollTop = $('#lines').scrollHeight; // keep the newest item in view
+    $('#msg').textContent = 'Thank you for your order! Please pay at the counter and claim your receipt.';
+  }
 }
+const channel = new BroadcastChannel('nl-pos');
 channel.onmessage = e => { if (e.data?.type) draw(e.data); };
-draw({ type: 'cart', lines: [] });
+async function load() {
+  try {
+    shop = (await (await fetch('/api/shops/1/menu')).json()).shop;
+    $('#shop').textContent = '☕ ' + shop.name; $('#address').textContent = shop.address; draw(last);
+  } catch {}
+}
+const clock = () => $('#time').textContent = new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
+clock(); setInterval(clock, 15000); draw(last); load(); setInterval(load, 300000);
 channel.postMessage('hello');
 </script>
 </body>

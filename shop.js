@@ -205,7 +205,7 @@ api('/api/shops/1/menu').then(d => {
     const code = load('nl-qr', null);
     if (code) api('/api/shops/1/qr/' + encodeURIComponent(code)).then(r => { $('#table').textContent = r.label; if ($('#where')) $('#where').textContent = 'Ordering from: ' + r.label; }).catch(() => {});
   }
-  cart = cart.filter(l => product(l.productId));
+  cart = cart.filter(l => l.custom || product(l.productId));
   $('#ctype').innerHTML = shop.orderTypes.map(t => `<option value="${t}">${t === 'dine_in' ? 'Dine in' : 'Pickup'}</option>`).join('');
   $('#terms').textContent = shop.pickupNote + (shop.prepMinutes ? ` About ${shop.prepMinutes} minutes.` : '');
   renderCart(); renderMenu(); segments();
