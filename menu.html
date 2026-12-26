@@ -1,57 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Menu · Newland’s Café</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="theme.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
 </head>
 <body data-page="menu">
-<header class="nav" id="nav">
-  <a class="brand" href="index.html"><img src="images/logo.png.png" alt="">
-    <span>NEWLANDS</span>
-  </a>
-  <nav class="links">
-    <a href="index.html">Home</a>
-    <a href="menu.html" class="on">Menu</a>
-    <a href="story.html">Our Story</a>
-    <a href="contact.html">Contact Us</a>
-  </nav>
-  <button class="orderbtn" data-act="drawer">My Order <b id="count">0</b></button>
-</header>
-
 <main>
-<section id="menu">
-    <div class="mhead"><div>
-      <p class="eyebrow gold">Our Menu</p>
-      <h2>Favourites</h2>
-    </div>
-      <button class="pill out" id="fullbtn" data-act="full">View Full Menu</button>
-    </div>
-    <div class="search">
-      <div class="container-input">
-        <input id="q" type="search" placeholder="Search in menu..." name="text" class="input">
-        <svg fill="#000000" width="20px" height="20px" viewBox="0 0 1920 1920" xmlns="http://www.w3.org/2000/svg">
-          <path d="M790.588 1468.235c-373.722 0-677.647-303.924-677.647-677.647 0-373.722 303.925-677.647 677.647-677.647 373.723 0 677.647 303.925 677.647 677.647 0 373.723-303.924 677.647-677.647 677.647Zm596.781-160.715c120.396-138.692 193.807-319.285 193.807-516.932C1581.176 354.748 1226.428 0 790.588 0S0 354.748 0 790.588s354.748 790.588 790.588 790.588c197.647 0 378.24-73.411 516.932-193.807l516.028 516.142 79.963-79.963-516.142-516.028Z" fill-rule="evenodd"></path>
-        </svg>
-      </div>
-    </div>
-    <div class="car"><button class="arr" data-act="prev" aria-label="Previous">←</button>
-      <div id="items" class="track"></div>
-      <button class="arr" data-act="next" aria-label="Next">→</button>
-    </div>
-    <p class="note" id="catnote"></p>
-    <div class="cats" id="tabs"></div>
-  </section>
+<section class="intro"><p class="kick">Explore our offerings</p><h1>Our Menu<br>Crafted Drinks &amp; Fresh Bites</h1><p>Prepared by our student baristas.</p></section><section id="menu"><input id="q" type="search" placeholder="Search coffee, drinks, or food…" aria-label="Search the menu"><div class="cats" id="tabs"></div><div id="items" class="grid"></div></section>
 </main>
-
-<footer class="sitefoot">Newland’s Café · Sisters of Mary School · <a href="manage.html">Staff: Manage</a></footer>
-
-<dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><div id="db"></div>
-  <div class="acts"><button value="x" class="ghost">Cancel</button><button value="ok" class="pill dark">Add to order</button></div></form></dialog>
+<dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><div id="db"></div><div class="row"><button value="x" class="btn alt">Cancel</button><button value="ok" class="btn">Add to order</button></div></form></dialog>
+<script src="toast.js"></script>
+<script src="content.js"></script>
+<script src="site.js"></script>
 <script src="shop.js"></script>
 </body>
 </html>

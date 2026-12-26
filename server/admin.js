@@ -9,7 +9,10 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:00)?$/);
 const Shop = z.object({ name: z.string().trim().min(1).max(60), queue_prefix: z.string().regex(/^[A-Z]{0,3}$/), pickup_note: z.string().max(200),
   prep_minutes: z.number().int().min(1).max(240).nullable(), enforce_hours: z.boolean(), order_types: z.array(z.enum(['pickup', 'dine_in'])).min(1),
   weekday_open: time, weekday_close: time, weekend_open: time, weekend_close: time,
-  address: z.string().max(120), promo_title: z.string().max(60), promo_text: z.string().max(120), phone: z.string().max(40), vat_rate: z.number().min(0).max(30),
+  address: z.string().max(120), promo_title: z.string().max(60), promo_text: z.string().max(120),
+  payment_methods: z.array(z.enum(['cash', 'gcash', 'card', 'qrpay'])).min(1),
+  discounts: z.array(z.object({ id: z.string().min(1).max(40), name: z.string().trim().min(1).max(40), type: z.enum(['percent', 'amount']), value: z.number().positive().max(100000) })
+    .strict().refine(d => d.type === 'amount' || d.value <= 100)).max(10), phone: z.string().max(40), vat_rate: z.number().min(0).max(30),
   print_config: z.object({ receipt: z.lazy(() => Printer), kitchen: z.lazy(() => Printer) }).strict() }).partial().strict();
 const Printer = z.object({ enabled: z.boolean(), type: z.enum(['network', 'usb']), address: z.string().trim().max(120), width: z.union([z.literal(32), z.literal(48)]) }).strict()
   .refine(p => !p.enabled || (p.type === 'network' ? /^[\w.-]+(:\d{1,5})?$/.test(p.address) : /^(\\\\localhost\\[\w .-]+|\\\\\.\\COM\d+|\/dev\/(usb\/)?lp\d+)$/.test(p.address)));
@@ -38,6 +41,8 @@ module.exports = (app, auth, supa) => {
   app.patch('/api/admin/shop', admin, async (req, res) => {
     const d = Shop.parse(req.body);
     if (!Object.keys(d).length) throw fail(400, 'Nothing to change');
+    // pg would send a JS array as a Postgres array, so the jsonb column gets text.
+    if (d.discounts) d.discounts = JSON.stringify(d.discounts);
     await pool.query(`update shops set ${set(d, 2)} where id=$1`, [req.user.shop_id, ...Object.values(d)]);
     res.json({ ok: true });
   });

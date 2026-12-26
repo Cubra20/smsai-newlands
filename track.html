@@ -27,6 +27,7 @@
   <p><small>Keep this page’s link to check your order again.</small></p>
   <p><a href="order.html">Order again</a></p>
 </main>
+<script src="toast.js"></script>
 <script>
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const STEPS = { awaiting_confirmation: 'Awaiting staff confirmation', confirmed: 'Confirmed', preparing: 'Preparing', ready: 'Ready for pickup', completed: 'Completed' };
@@ -73,7 +74,9 @@ async function check() {
       again = !stopped && o.status !== 'completed';
       net.textContent = '';
       document.getElementById('conn').textContent = '● Live connection';
-      if (o.status === 'ready' && was !== 'ready') ring();
+      if (o.status === 'ready' && was !== 'ready') { ring(); notify('alert', `Order #${o.queueNumber} Ready for Pickup!`, `Please proceed to the counter · ${o.shopName}`); }
+      if (o.status === 'confirmed' && was && was !== 'confirmed') notify('info', 'Order Confirmed', `Queue #${o.queueNumber} has been accepted by the barista`);
+      if (stopped && was && was !== o.status) notify('error', `Order ${o.status}`, o.reason || 'Please ask at the counter.');
       was = o.status;
       const form = document.getElementById('rate'), appear = o.status === 'completed' && !o.rated;
       if (appear && form.hidden) { form.hidden = false; form.scrollIntoView({ behavior: 'smooth' }); }
@@ -92,7 +95,7 @@ async function check() {
           + `<div class="total"><span>${o.paid ? 'Total (paid)' : 'Total (pay at counter)'}</span><span>₱${Number(o.total).toFixed(2)}</span></div></div>`;
       }
     }
-  } catch { net.textContent = 'Connection lost. Retrying…'; document.getElementById('conn').textContent = '○ Reconnecting'; }
+  } catch { if (!net.textContent) notify('warning', 'Reconnecting…', 'Live updates paused, trying again'); net.textContent = 'Connection lost. Retrying…'; document.getElementById('conn').textContent = '○ Reconnecting'; }
   if (again) timer = setTimeout(check, 5000);
 }
 for (const box of document.querySelectorAll('.stars'))
@@ -107,7 +110,7 @@ document.getElementById('rate').addEventListener('submit', async e => {
   else msg.textContent = 'Could not send. Please try again.';
 });
 document.getElementById('copy').addEventListener('click', async e => {
-  try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copied'; }
+  try { await navigator.clipboard.writeText(location.href); notify('dark', 'Tracking link copied'); }
   catch { e.target.textContent = 'Copy it from the address bar'; }
 });
 addEventListener('hashchange', check);

@@ -28,3 +28,14 @@
 - Customer names and mobile numbers are kept until removed. To remove those older than 90 days:
   `update orders set customer_name=null, mobile=null where created_at < now() - interval '90 days';`
 - Updates: `npm audit`, `npm test`, then push. To undo a bad release use Render's rollback; database migrations are not undone by it.
+
+## Two deployments, one database
+`render.yaml` creates **newlands-web** (website, QR ordering, tracking) and **newlands-staff** (queue, POS, admin, customer screen).
+- Give both the same `DATABASE_URL`, `TOKEN_SECRET`, Supabase and VAPID values.
+- On **both**, set `PUBLIC_URL` to the website's address, so QR codes and tracking links point there.
+- The print helper's `SERVER_URL` is the staff address.
+- Migrations run from the web service; deploy it first.
+- On Supabase use the Session pooler (needed for live staff updates). Two services means two paid instances.
+
+## Website content
+Edit `content.js` (contact details, events, team, FAQ). Put photos in `images/site/`: hero, cafe, barista, beans, events, event-featured, contact (.jpg).

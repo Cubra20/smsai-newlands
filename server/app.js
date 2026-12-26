@@ -44,13 +44,25 @@ const supabase = (url, o = {}) => {
 // Only signed-in staff may add an open-price item or a discount.
 const StaffItems = z.array(z.union([Order.shape.items.element,
   z.object({ custom: z.object({ name: text(40), price: money }).strict(), quantity: z.number().int().min(1).max(20), note: z.string().max(100).default('') }).strict()])).min(1).max(30);
-const Discount = z.object({ amount: money.positive(), reason: text(80) }).strict().nullable().default(null);
+const Discount = z.string().max(40).nullable().default(null);
+const Method = z.enum(['cash', 'gcash', 'card', 'qrpay']);
+const till = async shop => (await pool.query('select payment_methods methods,discounts from shops where id=$1', [shop])).rows[0];
+const accepted = async (shop, method) => { if (!(await till(shop)).methods.includes(method)) throw fail(400, 'That payment method is switched off'); return method; };
 
-module.exports = function createApp({ login = supabaseLogin, supa = supabase } = {}) {
+module.exports = function createApp({ login = supabaseLogin, supa = supabase, mode = process.env.APP_MODE || 'all' } = {}) {
   const app = express();
   // Live staff updates. Held in memory, so run one server instance; screens also poll as a fallback.
   const screens = new Set();
-  const changed = shop => screens.forEach(s => s.shop === shop && s.res.write('data: changed\n\n'));
+  const changed = shop => pool.query("select pg_notify('orders',$1)", [String(shop)]).catch(e => console.error('notify', e.message));
+  // Postgres carries the news between the website and the staff app. Connected only while a staff screen is open.
+  let listener;
+  const listen = () => listener ||= (async () => {
+    const c = new (require('pg').Client)(pool.options);
+    c.on('notification', n => screens.forEach(s => String(s.shop) === n.payload && s.res.write('data: changed\n\n')));
+    c.on('error', () => { listener = null; });
+    await c.connect(); await c.query('listen orders'); return c;
+  })().catch(e => { listener = null; console.error('listen', e.message); });
+  const unlisten = () => { if (!screens.size && listener) { listener.then(c => c?.end()); listener = null; } };
   app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -59,6 +71,9 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     next();
   });
   app.use(express.json({ limit: '20kb' }));
+  // The public website never exposes staff routes, and the staff app takes no public orders.
+  const STAFF_API = /^\/api\/(staff|admin|print)(\/|$)/i, PUBLIC_API = /^\/api\/(track|messages|subscribe)(\/|$)|^\/api\/shops\/[^/]+\/orders/i;
+  app.use((req, res, next) => next((mode === 'web' && STAFF_API.test(req.path)) || (mode === 'staff' && PUBLIC_API.test(req.path)) ? fail(404, 'Not found') : undefined));
   const limit = (max, minutes, more) => rateLimit({ windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please wait a moment.' }, ...more });
   // CSRF defence in addition to the SameSite cookie.
   app.use('/api', (req, res, next) => {
@@ -78,7 +93,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   app.get('/api/shops/:shop/menu', async (req, res) => {
     const shop = id.parse(req.params.shop);
-    const info = (await pool.query(`select name,currency,order_types "orderTypes",pickup_note "pickupNote",prep_minutes "prepMinutes",vat_rate "vatRate",address,promo_title "promoTitle",promo_text "promoText" from shops where id=$1`, [shop])).rows[0];
+    const info = (await pool.query(`select name,currency,order_types "orderTypes",pickup_note "pickupNote",prep_minutes "prepMinutes",vat_rate "vatRate",address,promo_title "promoTitle",promo_text "promoText",payment_methods "paymentMethods" from shops where id=$1`, [shop])).rows[0];
     if (!info) throw fail(404, 'Shop not found');
     const { rows } = await pool.query(`select p.id,c.name category,p.name,p.description,p.price,p.image_path,(p.available and p.stock>0) available,
       (select coalesce(json_agg(json_build_object('id',g.id,'name',g.name,'min',g.min_select,'max',g.max_select,'options',
@@ -137,7 +152,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     const { payment, discount, items, ...rest } = req.body;
     const order = { ...Order.omit({ items: true }).parse(rest), items: StaffItems.parse(items) };
     const out = await createOrder(req.user.shop_id, z.string().uuid().parse(req.get('Idempotency-Key')), order,
-      { userId: req.user.id, payment: z.enum(['cash', 'gcash', 'card', 'qrpay']).parse(payment), discount: Discount.parse(discount) });
+      { userId: req.user.id, payment: await accepted(req.user.shop_id, Method.parse(payment)), discount: Discount.parse(discount) });
     if (!out.duplicate) changed(req.user.shop_id);
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     res.status(201).json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
@@ -151,7 +166,8 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     res.json(out);
   });
   app.post('/api/staff/orders/:id/pay', auth(), async (req, res) => {
-    const b = z.object({ revision: z.number().int(), payment: z.enum(['cash', 'gcash', 'card', 'qrpay']), discount: Discount, cash: z.number().min(0).max(1000000).default(0) }).strict().parse(req.body);
+    const b = z.object({ revision: z.number().int(), payment: Method, discount: Discount, cash: z.number().min(0).max(1000000).default(0) }).strict().parse(req.body);
+    await accepted(req.user.shop_id, b.payment);
     const out = await payOrder(req.user, orderId(req), b.revision, b.payment, b.cash, b.discount);
     changed(req.user.shop_id);
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
@@ -183,8 +199,16 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     res.json({ qrSvg: await require('qrcode').toString(`${site}/track.html#${tokenFor(oid)}`, { type: 'svg', margin: 1 }) });
   });
 
+  app.get('/api/staff/till', auth(), async (req, res) => res.json(await till(req.user.shop_id)));
+
   app.get('/api/staff/print-status', auth(), async (req, res) => res.json((await pool.query(`select count(*)::int stuck,max(error) error from print_jobs where shop_id=$1
     and created_at>now()-interval '10 minutes' and (status='failed' or (status='pending' and created_at<now()-interval '20 seconds'))`, [req.user.shop_id])).rows[0]));
+
+  app.post('/api/subscribe', limit(5, 10), async (req, res) => {
+    const { email } = z.object({ email: z.string().email().max(120) }).strict().parse(req.body);
+    await pool.query('insert into subscribers(email) values(lower($1)) on conflict do nothing', [email]);
+    res.status(201).json({ ok: true });
+  });
 
   app.post('/api/messages', limit(5, 10), async (req, res) => {
     const m = z.object({ name: text(40), email: z.string().email().max(120), body: text(400) }).strict().parse(req.body);
@@ -222,13 +246,14 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
   app.get('/api/staff/messages', auth(), async (req, res) =>
     res.json((await pool.query('select * from messages where shop_id=$1 order by id desc limit 200', [req.user.shop_id])).rows));
 
-  app.get('/api/staff/events', auth(), (req, res) => {
+  app.get('/api/staff/events', auth(), async (req, res) => {
+    await listen();
     res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' }).flushHeaders();
     const screen = { shop: req.user.shop_id, res };
     screens.add(screen);
     // Closed every few minutes so the browser reconnects and the session is checked again.
     const ping = setInterval(() => res.write(': ping\n\n'), 25000), end = setTimeout(() => res.end(), 300000);
-    res.on('close', () => { clearInterval(ping); clearTimeout(end); screens.delete(screen); });
+    res.on('close', () => { clearInterval(ping); clearTimeout(end); screens.delete(screen); unlisten(); });
   });
 
   const boss = auth('admin', 'manager');
@@ -259,7 +284,11 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'app.css', 'theme.css', 'ui.css', 'manifest.webmanifest', 'order.html', 'pos.html', 'display.html', 'pos.js', 'staff.js', 'shop.js', 'track.html'])
+  const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'order.html', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
+  const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js'];
+  const BOTH = ['style.css', 'app.css', 'theme.css', 'ui.css', 'toast.js', 'shop.js'];
+  if (mode === 'staff') app.get(['/', '/index.html'], (req, res) => res.redirect('/manage.html'));
+  for (const f of [...BOTH, ...(mode !== 'staff' ? WEB : []), ...(mode !== 'web' ? STAFF : [])])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 

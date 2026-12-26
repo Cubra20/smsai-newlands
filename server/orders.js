@@ -42,11 +42,16 @@ const restock = (c, id) => c.query(`update products p set stock=p.stock+x.q from
 
 // Staff may change or take payment for an order only while it is unpaid and not yet being made.
 // A counter discount. Who gave it and why is kept in the order history.
-async function discount(c, user, id, d) {
-  if (!d) return;
-  const r = await c.query('update orders set discount=$2,discount_reason=$3,total=total-$2 where id=$1 and total>=$2 returning total,status', [id, d.amount, d.reason]);
-  if (!r.rowCount) throw fail(400, 'The discount is more than the total');
-  await c.query('insert into order_status_history(order_id,status,actor,reason) values($1,$2,$3,$4)', [id, r.rows[0].status, user, `Discount ${d.amount}: ${d.reason}`]);
+async function discount(c, user, id, key) {
+  if (!key) return 0;
+  const o = (await c.query('select o.total,o.status,s.discounts from orders o join shops s on s.id=o.shop_id where o.id=$1', [id])).rows[0];
+  const d = o.discounts.find(x => x.id === key);
+  if (!d) throw fail(409, 'That discount is no longer available');
+  const amount = d.type === 'percent' ? Math.round(cents(o.total) * d.value / 100) : cents(d.value);
+  if (amount > cents(o.total)) throw fail(400, 'The discount is more than the total');
+  await c.query('update orders set discount=$2,discount_reason=$3,total=total-$2 where id=$1', [id, amount / 100, d.name]);
+  await c.query('insert into order_status_history(order_id,status,actor,reason) values($1,$2,$3,$4)', [id, o.status, user, `Discount ${amount / 100}: ${d.name}`]);
+  return amount;
 }
 const drawer = (c, id) => c.query("update print_jobs set drawer=true where order_id=$1 and kind='receipt' and status='pending'", [id]);
 
@@ -75,8 +80,8 @@ async function editOrder(user, id, revision, items) {
 async function payOrder(user, id, revision, payment, cash, off) {
   return tx(async c => {
     const o = await openOrder(c, user, id, revision);
-    await discount(c, user.id, id, off);
-    if (off) o.total = ((cents(o.total) - cents(off.amount)) / 100).toFixed(2);
+    const less = await discount(c, user.id, id, off);
+    o.total = ((cents(o.total) - less) / 100).toFixed(2);
     if (payment === 'cash' && !(cents(cash) >= cents(o.total))) throw fail(400, `Cash received is less than ${o.total}`);
     const q = (await c.query("update orders set paid_at=now(),payment_method=$2,status='confirmed',revision=revision+1 where id=$1 returning queue_number", [id, payment])).rows[0];
     await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,'confirmed',$2,$3)", [id, user.id, 'Paid: ' + payment]);
@@ -117,12 +122,13 @@ async function createOrder(shopId, key, body, counter) {
     if (counter) await c.query("update orders set source='counter',status=$2,payment_method=$3,paid_at=now() where id=$1", [id, status, counter.payment]);
     await c.query('insert into order_status_history(order_id,status,actor) values($1,$2,$3)', [id, status, counter?.userId]);
     if (body.smsOptIn && body.mobile) await c.query('update orders set sms_opt_in=true where id=$1', [id]);
+    let off = 0;
     if (counter) {
-      await discount(c, counter.userId, id, counter.discount);
+      off = await discount(c, counter.userId, id, counter.discount);
       await queuePrint(c, shopId, id);
       if (counter.payment === 'cash') await drawer(c, id);
     }
-    return { queueNumber: number, total: ((total - cents(counter?.discount?.amount || 0)) / 100).toFixed(2), token };
+    return { queueNumber: number, total: ((total - off) / 100).toFixed(2), token };
   });
 }
 
