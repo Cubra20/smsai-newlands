@@ -289,7 +289,7 @@ dialog::backdrop{
 .container-input svg {
   position: absolute;
   top: 50%;
-  left: 15px;
+  left: 10px;
   transform: translate(0, -50%);
 }
 
