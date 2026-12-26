@@ -1,60 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Newland’s Café</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="theme.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
 </head>
 <body data-page="home">
-<header class="nav" id="nav">
-  <a class="brand" href="index.html">
-    <img src="images/logo.png.png" alt="">
-    <span>NEWLANDS</span>
-  </a>
-  <nav class="links">
-    <a href="index.html" class="on">Home</a>
-    <a href="menu.html">Menu</a>
-    <a href="story.html">Our Story</a>
-    <a href="contact.html">Contact Us</a>
-  </nav>
-  <button class="orderbtn" data-act="drawer"> My Order <b id="count">0</b></button>
-</header>
 <main>
-<section id="home" class="hero">
-  <div class="hero-content">
-    <p class="eyebrow">Specialty coffee * a warmer today</p>
-    <h1><span class="or">Coffee</span>Just For You</h1>
-    <p class="lead">At Newland’s, every cup helps a student learn, every order builds experience, and every customer becomes part of our mission.</p>
-    <a class="pill" href="menu.html">Explore our Menu &gt;</a>
-    <div class="hstats" id="hstats"></div>
-  </div>
-  <div class="bestItem">
-    <div class="content">
-      <div class="item">
-        <img class="img1" src="images/iced collections/iced strawberry matcha.png" alt="">
-        <p class="or">Best Seller</p>
-        <h3>Iced strawberry matcha</h3>
-      </div>
-      <div class="item">
-        <img class="img2" src="images/fizz collections/strawberry fizz.png" alt="">
-        <p class="or">Customer Favorite</p>
-        <h3>Strawberry fizz</h3>
-      </div>
-      <div class="item">
-        <img class="img3" src="images/fizz collections/sparkling americano fizz.png">
-        <div class="or">New to try</div>
-        <h3>Sparkling americano fizz</h3>
-      </div>
-    </div> 
-  </div>
-  </section>
+<section class="split hero"><div><p class="kick">Coffee with a mission</p><h1>More Than<br>Just <em>Coffee</em></h1><p>Every cup helps a student learn, every order builds experience, and every guest becomes part of our mission.</p><p class="row"><a class="btn" href="order.html">Order Online →</a><a class="btn alt" href="locations.html">📍 Find the Café</a></p></div><div class="ph" data-photo="hero"></div></section><section><div class="row"><h2>Our Signature Drinks</h2><a href="menu.html">View Full Menu →</a></div><div class="grid five" id="signature"></div></section><section class="split flip"><div><p class="kick">The coffee lounge</p><h2>A Café for Coffee Lovers</h2><p>A school-based coffee shop and TESDA-registered Barista NC II Assessment Center, run by student baristas.</p><a class="btn" href="story.html">Our Story →</a></div><div class="ph" data-photo="cafe"></div></section><section class="band dark"><div>☕ Made by student baristas</div><div>🎓 Supervised by instructors</div><div>🤝 Non-profit</div><div>🌱 Supports education</div></section><section class="two"><div><h2>From the Kitchen</h2><div class="grid" id="best"></div></div><div><h2>What Our Guests Say</h2><div id="quotes"></div></div></section>
 </main>
+<script src="toast.js"></script>
+<script src="content.js"></script>
+<script src="site.js"></script>
 
-<footer class="sitefoot">Newland’s Café · Sisters of Mary School · <a href="manage.html">Staff: Manage</a></footer>
-<script src="shop.js"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ async function api(url, method = 'GET', body) {
   if (!r.ok) throw new Error(out.error || 'Request failed');
   return out;
 }
-const run = async fn => { try { await fn(); } catch (e) { alert(e.message); } };
+const run = async fn => { try { await fn(); } catch (e) { notify('error', 'Something went wrong', e.message); } };
 
 // One dialog for every form. A field is [key, label, type, value, choices].
 function edit(title, fields, save) {
@@ -118,12 +118,17 @@ const views = {
       ${field('prep_minutes', 'Preparation minutes (optional)', 'number', 'min="1" max="240"')}${field('weekday_open', 'Weekdays open', 'time')}${field('weekday_close', 'Weekdays close', 'time')}${field('weekend_open', 'Weekend open', 'time')}${field('weekend_close', 'Weekend close', 'time')}</div>
       ${tick('enforce_hours', 'yes', 'Block orders outside opening hours', s.enforce_hours)}<label>Pickup instructions<textarea name="pickup_note" rows="3" maxlength="200" ${ro}>${esc(s.pickup_note)}</textarea></label>
       <div class="cols">${field('address', 'Address on receipt')}${field('phone', 'Phone on receipt')}${field('vat_rate', 'VAT included in prices (%), 0 hides it', 'number', 'min="0" max="30" step="0.01"')}</div>
+      <h3>Payment methods at the counter</h3><div class="cols">${[['cash', 'Cash'], ['card', 'Debit / Credit card'], ['gcash', 'GCash / Maya'], ['qrpay', 'QR Pay']].map(([v, t]) => tick('payment_methods', v, t, s.payment_methods.includes(v))).join('')}</div>
+      <h3>Discounts for the POS</h3><p>Clear a name to remove that discount. Save to get more empty rows.</p>${Array.from({ length: Math.min(10, s.discounts.length + 2) }, (_, i) => { const d = s.discounts[i] || {};
+        return `<div class="drow"><input type="hidden" name="d_id" value="${esc(d.id || '')}"><input name="d_name" maxlength="40" placeholder="Name, e.g. Staff meal" aria-label="Discount name" value="${esc(d.name)}" ${ro}>
+          <select name="d_type" aria-label="Discount type" ${ro}><option value="percent">Percent (%)</option><option value="amount" ${d.type === 'amount' ? 'selected' : ''}>Amount (₱)</option></select>
+          <input name="d_value" type="number" min="0.01" step="0.01" aria-label="Discount value" value="${esc(d.value)}" ${ro}></div>`; }).join('')}
       <h3>Customer screen promotion</h3><div class="cols">${field('promo_title', 'Headline (empty hides the panel)', 'text', 'maxlength="60"')}${field('promo_text', 'Details', 'text', 'maxlength="120"')}</div>
       <h3>Receipt printers</h3><div class="cols">${[['receipt', 'Counter printer (customer receipt)'], ['kitchen', 'Barista printer (preparation ticket)']].map(([k, label]) => { const p = s.print_config[k];
         const sel = (name, v, list) => `<select name="${k}_${name}" ${ro}>${list.map(([x, t]) => `<option value="${x}" ${x === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
         return `<fieldset><legend>${label}</legend>${tick(k + '_enabled', 'yes', 'Print automatically', p.enabled)}<label>Connection${sel('type', p.type, [['network', 'Network (LAN or Wi-Fi)'], ['usb', 'USB / shared printer']])}</label>
           <label>Address<input name="${k}_address" value="${esc(p.address)}" placeholder="192.168.1.50 or \\\\localhost\\POS58" ${ro}></label><label>Paper${sel('width', p.width, [[48, '80 mm'], [32, '58 mm']])}</label>
-          ${btn('Test print', () => run(async () => { await api('/print-test', 'POST', { kind: k }); alert('Test sent. It prints within a few seconds if the print helper is running.'); })).replace('<button', '<button type="button"')}</fieldset>`; }).join('')}</div>${ro ? '' : '<div class="end"><button type="reset" class="ghost">Cancel</button><button class="primary">Save settings</button></div>'}</form>`;
+          ${btn('Test print', () => run(async () => { await api('/print-test', 'POST', { kind: k }); notify('info', 'Test sent', 'It prints within a few seconds if the print helper is running.'); })).replace('<button', '<button type="button"')}</fieldset>`; }).join('')}</div>${ro ? '' : '<div class="end"><button type="reset" class="ghost">Cancel</button><button class="primary">Save settings</button></div>'}</form>`;
   },
   'QR codes': () => head('QR Codes', 'Codes for tables and pickup points', action('Print sheet', () => print(), 'ghost') + action('+ Generate QR', () => simple('New QR code', '/qr', null, [['label', 'Label, e.g. Table 1', 'text']]), 'primary'))
     + `<div class="qrgrid">${data.qr.map(c => { const img = `/api/admin/qr/${encodeURIComponent(c.code)}/image`; return `<article class="card2 ${c.active ? '' : 'off'}"><div class="between"><h3>${esc(c.label)}</h3><span class="soldout">${c.active ? 'Active' : 'Off'}</span></div>
@@ -164,8 +169,12 @@ document.addEventListener('submit', e => {
     for (const x of ['enabled', 'type', 'address', 'width']) delete body[`${k}_${x}`];
   }
   body.vat_rate = Number(body.vat_rate) || 0;
-  body.order_types = f.getAll('order_types'); body.enforce_hours = f.has('enforce_hours'); body.prep_minutes = body.prep_minutes ? Number(body.prep_minutes) : null;
-  run(async () => { await api('/shop', 'PATCH', body); await refresh(); alert('Settings saved'); });
+  body.order_types = f.getAll('order_types');
+  body.payment_methods = f.getAll('payment_methods');
+  const [ids, names, types, values] = ['d_id', 'd_name', 'd_type', 'd_value'].map(k => f.getAll(k));
+  body.discounts = names.map((name, i) => ({ id: ids[i] || Date.now().toString(36) + i, name: name.trim(), type: types[i], value: Number(values[i]) })).filter(d => d.name);
+  for (const k of ['d_id', 'd_name', 'd_type', 'd_value']) delete body[k]; body.enforce_hours = f.has('enforce_hours'); body.prep_minutes = body.prep_minutes ? Number(body.prep_minutes) : null;
+  run(async () => { await api('/shop', 'PATCH', body); await refresh(); notify('success', 'Settings saved', 'The counter screen updates the next time it loads.'); });
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('button');

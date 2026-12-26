@@ -31,10 +31,10 @@ async function refresh() {
   try {
     orders = await api('/api/staff/orders');
     const fresh = orders.filter(o => o.status === 'awaiting_confirmation').map(o => o.id);
-    if (seen && fresh.some(i => !seen.has(i))) beep();
+    if (seen && fresh.some(i => !seen.has(i))) { beep(); notify('info', 'New order', 'A new order is waiting in the queue'); }
     seen = new Set(fresh);
     $('#net').textContent = ''; $('#conn').textContent = '● Connected'; render();
-  } catch (e) { $('#conn').textContent = '○ Offline'; $('#net').textContent = 'Not up to date: ' + e.message; }
+  } catch (e) { if (!$('#net').textContent) notify('warning', 'Reconnecting…', 'Live updates paused'); $('#conn').textContent = '○ Offline'; $('#net').textContent = 'Not up to date: ' + e.message; }
 }
 
 let view = 'all';
@@ -119,7 +119,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b || busy) return;
   busy = true; b.disabled = true;
-  try { await acts[b.dataset.act](b); } catch (err) { alert(err.message); await refresh(); }
+  try { await acts[b.dataset.act](b); } catch (err) { notify('error', 'Not completed', err.message); await refresh(); }
   busy = false; b.disabled = false;
 });
 $('#find').addEventListener('input', render);

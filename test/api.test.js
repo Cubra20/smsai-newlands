@@ -122,10 +122,20 @@ test('order flow', async t => {
   assert.match(Buffer.from(jobs[0].data, 'base64').toString(), /TOTAL AMOUNT/);
   assert.equal((await call('POST', '/api/print/jobs/' + jobs[0].id, { error: null }, agentKey)).status, 200);
   assert.equal((await call('GET', '/api/print/jobs', null, agentKey)).body.length, 0);
+  assert.equal((await admin('PATCH', '/shop', { discounts: [{ id: 'promo', name: 'Promo', type: 'percent', value: 10 }], payment_methods: ['cash'] })).status, 200);
   const extra = { custom: { name: 'Cake', price: 100 }, quantity: 2 };
   assert.equal((await order({ orderType: 'pickup', items: [extra] })).status, 400, 'customers cannot add custom items');
-  const till = await call('POST', '/api/staff/pos', { orderType: 'pickup', items: [extra], payment: 'cash', discount: { amount: 20, reason: 'Promo' } }, { cookie, 'Idempotency-Key': randomUUID() });
+  const till = await call('POST', '/api/staff/pos', { orderType: 'pickup', items: [extra], payment: 'cash', discount: 'promo' }, { cookie, 'Idempotency-Key': randomUUID() });
   assert.equal(till.body.total, '180.00');
+  const sell = b => call('POST', '/api/staff/pos', { orderType: 'pickup', items: [extra], payment: 'cash', ...b }, { cookie, 'Idempotency-Key': randomUUID() });
+  assert.equal((await sell({ payment: 'card' })).status, 400, 'method off');
+  assert.equal((await sell({ discount: 'made-up' })).status, 409);
+  for (const [mode, path, status] of [['web', '/api/staff/me', 404], ['web', '/pos.html', 404], ['web', '/events.html', 200], ['staff', '/api/track', 404], ['staff', '/events.html', 404], ['staff', '/pos.html', 200]]) {
+    const one = require('../server/app')({ mode }).listen(0);
+    assert.equal((await fetch(`http://localhost:${one.address().port}${path}`)).status, status, mode + path);
+    one.close();
+  }
+  assert.equal((await call('POST', '/api/subscribe', { email: 'a@b.co' })).status, 201);
   const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
   assert.equal(report.body.days[0].completed, 1);
 });

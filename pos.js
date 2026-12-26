@@ -1,19 +1,20 @@
 // Counter screen: walk-in sales and unpaid site orders. The server recalculates every amount.
-let editing = null, waiting = [], off = null, working = false, vat = 0, me;
+let editing = null, waiting = [], till = { methods: ['cash'], discounts: [] }, off = null, working = false, vat = 0, me;
 const sig = () => JSON.stringify(cart);
 const info = l => l.custom ? { name: l.custom.name, price: l.custom.price, options: [] }
   : { name: product(l.productId).name, price: unit(l), options: chosen(l).map(o => o.name + (Number(o.price) ? ` (+${peso(o.price)})` : '')) };
 const subtotal = () => editing && sig() === editing.sig ? editing.total : cart.reduce((s, l) => s + Number(info(l).price) * l.quantity, 0);
-const due = () => Math.max(0, subtotal() - (off?.amount || 0));
+const offAmount = () => !off ? 0 : off.type === 'percent' ? Math.round(Math.round(subtotal() * 100) * off.value / 100) / 100 : Math.min(off.value, subtotal());
+const due = () => Math.max(0, Math.round((subtotal() - offAmount()) * 100) / 100);
 
 $('#drawer').innerHTML = `<h3 id="title">New order</h3>
   <div class="who"><select id="ctype" aria-label="Order type"></select><input id="cname" maxlength="40" placeholder="Customer name" aria-label="Customer name"></div>
   <div id="cart"></div>
-  <div class="tools"><button data-act="discount">Add discount</button><button data-act="custom">+ Custom item</button><button data-act="void">Void ticket</button></div>
+  <div class="tools"><select id="disc" aria-label="Discount"></select><button data-act="custom">+ Custom item</button><button data-act="void">Void ticket</button></div>
   <dl id="sums"></dl>
   <div class="quick" id="quick"></div>
   <input id="cash" type="number" min="0" placeholder="Cash received" aria-label="Cash received"><b id="change"></b>
-  <div class="methods">${[['cash', '💵', 'Cash'], ['card', '💳', 'Card'], ['gcash', '📱', 'GCash / Maya'], ['qrpay', '▦', 'QR Pay']].map(([v, i, t]) => `<button data-act="method" data-v="${v}">${i}<span>${t}</span></button>`).join('')}</div>
+  <div class="methods"></div>
   <input type="hidden" id="pay" value="cash">
   <div class="go"><button data-act="bill" id="bill">Print bill</button><button data-act="place" id="place"></button></div>
   <p id="editbar"><button class="tl" data-act="saveEdit">Save changes</button><button class="tl" data-act="closeEdit">Close site order</button></p>`;
@@ -34,15 +35,17 @@ renderCart = () => {
   const total = due(), row = (k, v, c = '') => `<div class="${c}"><dt>${k}</dt><dd>${v}</dd></div>`;
   $('#title').textContent = editing ? `Current order · Queue ${editing.number}` : 'New walk-in order';
   $('#sums').innerHTML = row('Subtotal', money(subtotal())) + (vat ? row(`VAT ${vat}% (included)`, money(total * vat / (100 + vat))) : '') + row('Service charge', money(0))
-    + row('Discount' + (off ? ` (${esc(off.reason)})` : ''), '−' + money(off?.amount || 0)) + row('TOTAL AMOUNT', money(total), 'grand');
-  $('#quick').innerHTML = [...new Set([total, 500, 1000])].filter(v => v >= total && v > 0).map((v, i) => `<button data-act="tender" data-v="${v}">${money(v)}${i ? '' : ' exact'}</button>`).join('');
+    + row('Discount' + (off ? ` (${esc(off.name)})` : ''), '−' + money(offAmount())) + row('TOTAL AMOUNT', money(total), 'grand');
+  $('#quick').innerHTML = [...new Set([total, 500, 1000])].filter(v => v >= total && v > 0).map(v => `<button data-act="tender" data-v="${v}">${money(v)}${v === total ? ' exact' : ''}</button>`).join('');
   $('#place').textContent = `Pay ${money(total)} & print receipt`; $('#place').disabled = !cart.length;
   $('#bill').disabled = !editing;
   $('#bill').title = editing ? '' : 'Bills can be printed for saved site orders';
   $('#cname').disabled = $('#ctype').disabled = !!editing; $('#editbar').hidden = !editing;
-  for (const b of document.querySelectorAll('.methods button')) b.classList.toggle('on', b.dataset.v === $('#pay').value);
+  const names = { cash: '💵 Cash', card: '💳 Card', gcash: '📱 GCash / Maya', qrpay: '▦ QR Pay' };
+  $('.methods').innerHTML = till.methods.map(v => `<button data-act="method" data-v="${v}" class="${v === $('#pay').value ? 'on' : ''}">${names[v]}</button>`).join('');
+  $('#disc').innerHTML = '<option value="">No discount</option>' + till.discounts.map(d => `<option value="${esc(d.id)}" ${off?.id === d.id ? 'selected' : ''}>${esc(d.name)} (${d.type === 'percent' ? d.value + '%' : peso(d.value)})</option>`).join('');
   if (!editing) keep(CART, cart);
-  if (cart.length || lastShown.type === 'cart') show({ type: 'cart', total, subtotal: subtotal(), discount: off?.amount || 0, ...context(),
+  if (cart.length || lastShown.type === 'cart') show({ type: 'cart', total, subtotal: subtotal(), discount: offAmount(), ...context(),
     lines: cart.map(l => ({ name: info(l).name, options: info(l).options, note: l.note, img: l.custom ? '' : picture(product(l.productId)), quantity: l.quantity, amount: info(l).price * l.quantity })) });
   change();
 };
@@ -52,10 +55,17 @@ change = () => {
   $('#change').textContent = cash && cart.length && $('#cash').value && got >= due() ? 'Change: ' + money(got - due()) : '';
 };
 $('#cash').addEventListener('input', () => change());
+$('#disc').addEventListener('change', e => { off = till.discounts.find(d => d.id === e.target.value) || null; renderCart(); });
+async function loadTill() {
+  till = await api('/api/staff/till');
+  if (!till.methods.includes($('#pay').value)) $('#pay').value = till.methods[0];
+  off = till.discounts.find(d => d.id === off?.id) || null;
+  renderCart();
+}
 
 const context = () => ({ orderType: $('#ctype').value, point: editing?.point || '', number: editing?.number || '', qrSvg: editing?.qrSvg || '' });
 $('#ctype').addEventListener('change', () => renderCart());
-const clearPanel = () => { off = null; $('#cash').value = $('#cname').value = ''; $('#pay').value = 'cash'; };
+const clearPanel = () => { off = null; $('#cash').value = $('#cname').value = ''; $('#pay').value = till.methods[0]; };
 function closeEdit() { if (!editing) return; cart = editing.walkIn; editing = null; clearPanel(); renderCart(); drawQueue(); }
 function openOrder(id) {
   const o = waiting.find(x => x.id === id);
@@ -75,7 +85,7 @@ async function saveEdit() {
   if (!cart.length) throw new Error('The order is empty. Cancel it on the order board instead.');
   const out = await api(`/api/staff/orders/${editing.id}/edit`, { revision: editing.revision, items: cart });
   Object.assign(editing, { revision: out.revision, total: Number(out.total), sig: sig() });
-  renderCart(); toast('Changes saved');
+  renderCart(); notify('success', 'Changes saved', 'Order ' + editing.number);
 }
 async function pay() {
   if (!cart.length) return;
@@ -86,10 +96,10 @@ async function pay() {
   let out;
   if (editing) {
     await saveEdit();
-    out = await api(`/api/staff/orders/${editing.id}/pay`, { revision: editing.revision, payment, cash: payment === 'cash' ? cash : 0, discount: off });
+    out = await api(`/api/staff/orders/${editing.id}/pay`, { revision: editing.revision, payment, cash: payment === 'cash' ? cash : 0, discount: off?.id || null });
     closeEdit();
   } else {
-    const body = { name: $('#cname').value.trim() || null, orderType: $('#ctype').value, items: cart, payment, discount: off };
+    const body = { name: $('#cname').value.trim() || null, orderType: $('#ctype').value, items: cart, payment, discount: off?.id || null };
     // Retrying the same sale keeps the same key, so it cannot be charged twice.
     let p = load('nl-pending', {});
     if (p.body !== JSON.stringify(body)) p = { body: JSON.stringify(body), key: crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ Math.random() * 16 >> c / 4).toString(16)) };
@@ -99,14 +109,14 @@ async function pay() {
     keep('nl-pending', {}); cart = []; clearPanel(); renderCart();
   }
   show({ type: 'done', ...where, number: out.queueNumber, total: out.total, change: out.change, qrSvg: out.qrSvg });
-  toast(`Order ${out.queueNumber} paid` + (out.change != null ? ` · change ${money(out.change)}` : ''));
+  notify('success', `Order ${out.queueNumber} paid`, out.change != null ? 'Change ' + money(out.change) : money(out.total));
   await loadQueue();
 }
 // One action at a time, so a double tap cannot send twice.
 const guard = fn => async b => {
   if (working) return;
   working = true;
-  try { await fn(b); } catch (e) { toast(e.message); await loadQueue(); }
+  try { await fn(b); } catch (e) { notify('error', 'Not completed', e.message); await loadTill().catch(() => {}); await loadQueue(); }
   working = false;
 };
 const ask = (label, check) => { const v = prompt(label)?.trim(); return v && check(v) ? v : null; };
@@ -119,15 +129,6 @@ Object.assign(acts, {
   },
   method: b => { $('#pay').value = b.dataset.v; renderCart(); },
   tender: b => { $('#cash').value = b.dataset.v; change(); },
-  discount: () => {
-    if (!cart.length) return toast('Add an item first');
-    const v = ask('Discount: an amount like 20, or a percent like 10% (leave empty to remove)', x => /^\d+(\.\d{1,2})?%?$/.test(x));
-    if (!v) { off = null; return renderCart(); }
-    const amount = Math.round((v.endsWith('%') ? subtotal() * parseFloat(v) / 100 : Number(v)) * 100) / 100;
-    if (!(amount > 0 && amount <= subtotal())) return toast('The discount must be within the total');
-    const reason = ask('Reason for the discount', x => x.length <= 80);
-    if (reason) { off = { amount, reason }; renderCart(); }
-  },
   custom: () => {
     const name = ask('Item name', x => x.length <= 40), price = name && ask('Price for one (₱)', x => /^\d{1,5}(\.\d{1,2})?$/.test(x));
     if (price) { cart.push({ custom: { name, price: Number(price) }, quantity: 1, note: '' }); renderCart(); }
@@ -136,7 +137,7 @@ Object.assign(acts, {
     if (editing) return closeEdit();
     if (cart.length && confirm('Clear this ticket?')) { cart = []; clearPanel(); renderCart(); }
   },
-  bill: guard(async () => { await saveEdit(); await api(`/api/staff/orders/${editing.id}/print`, { kind: 'receipt' }); toast('Bill sent to the printer'); }),
+  bill: guard(async () => { await saveEdit(); await api(`/api/staff/orders/${editing.id}/print`, { kind: 'receipt' }); notify('info', 'Bill sent', 'Sent to the counter printer'); }),
 });
 
 function drawQueue() {
@@ -164,7 +165,7 @@ api('/api/staff/me').then(u => $('#cashier').textContent = 'Cashier: ' + u.name)
 // shop.js loads the menu; finish setting up once it has arrived.
 const ready = setInterval(() => {
   if (!menu.length) return;
-  clearInterval(ready); cat = 'All'; vat = Number(shop.vatRate) || 0; $('#shopname').textContent = shop.name; renderMenu(); renderCart();
+  clearInterval(ready); cat = 'All'; vat = Number(shop.vatRate) || 0; loadTill(); $('#shopname').textContent = shop.name; renderMenu(); renderCart();
 }, 100);
 const live = new EventSource('/api/staff/events');
 live.onmessage = live.onopen = loadQueue;

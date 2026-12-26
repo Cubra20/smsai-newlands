@@ -15,9 +15,9 @@ const show = m => { lastShown = m; screen2?.postMessage(m); };
 if (screen2) screen2.onmessage = e => { if (e.data === 'hello') screen2.postMessage(lastShown); };
 const qr = new URLSearchParams(location.search).get('qr');
 if (qr) keep('nl-qr', qr);
-let menu = [], shop = {}, cart = load(CART, []), cat = '', full = page === 'order' || POS, adding, sending = false, timer;
+let menu = [], shop = {}, cart = load(CART, []), cat = '', full = page === 'order' || page === 'menu' || POS, adding, sending = false, timer;
 
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(timer); timer = setTimeout(() => t.style.display = 'none', 4000); }
+function toast(msg, type = 'warning', title = 'Please check') { notify(type, title, msg); }
 async function api(url, body, headers = {}) {
   const r = await fetch(url, body && { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
@@ -73,9 +73,9 @@ function renderMenu() {
   const q = $('#q').value.trim().toLowerCase();
   const list = menu.filter(p => q ? `${p.name} ${p.category}`.toLowerCase().includes(q) : cat === 'All' || p.category === cat);
   $('#items').classList.toggle('grid', full || !!q);
-  $('#tabs').innerHTML = [...(page === 'order' ? ['All'] : []), ...new Set(menu.map(p => p.category))].map(c => `<button data-act="cat" data-v="${esc(c)}" class="${!q && c === cat ? 'on' : ''}">${esc(c)}</button>`).join('');
+  $('#tabs').innerHTML = [...(page === 'order' || page === 'menu' ? ['All'] : []), ...new Set(menu.map(p => p.category))].map(c => `<button data-act="cat" data-v="${esc(c)}" class="${!q && c === cat ? 'on' : ''}">${esc(c)}</button>`).join('');
   if (page === 'order') {
-    const row = p => `<article class="row ${p.available ? '' : 'out'}" ${p.available ? `data-act="add" data-id="${p.id}"` : ''}><div class="ph">${picture(p)}</div><div><h4>${esc(p.name)}</h4><p>${esc(p.description || p.category)}</p>
+    const row = p => `<article class="row ${p.available ? '' : 'out'}" data-act="${p.available ? 'add' : 'unavail'}" data-id="${p.id}"><div class="ph">${picture(p)}</div><div><h4>${esc(p.name)}</h4><p>${esc(p.description || p.category)}</p>
       <div><b>${money(p.price)}</b>${p.available ? '' : '<span class="soldout">Out of stock</span>'}<button class="add" data-act="add" data-id="${p.id}" aria-label="Add ${esc(p.name)}" ${p.available ? '' : 'disabled'}>+</button></div></div></article>`;
     $('#items').innerHTML = [...new Set(list.map(p => p.category))].map(c => { const g = list.filter(p => p.category === c);
       return `<h3 class="sec">${esc(c)}<small>(${g.length})</small></h3>` + g.map(row).join(''); }).join('') || '<p>No items found.</p>';
@@ -130,7 +130,7 @@ async function place() {
     }
     keep('nl-last', out.token);
     location.href = 'track.html#' + out.token;
-  } catch (e) { if (/QR code/.test(e.message)) keep('nl-qr', null); toast(e.message); sending = false; $('#place').disabled = false; }
+  } catch (e) { if (/QR code/.test(e.message)) keep('nl-qr', null); toast(e.message, 'error', 'Order not placed'); sending = false; $('#place').disabled = false; }
 }
 
 document.body.insertAdjacentHTML('beforeend', `<div id="scrim" data-act="drawer"></div>
@@ -138,7 +138,7 @@ document.body.insertAdjacentHTML('beforeend', `<div id="scrim" data-act="drawer"
   <label for="cname">Name (optional)</label><input id="cname" maxlength="40"><label for="cmobile">Mobile (optional)</label><input id="cmobile" type="tel" maxlength="16">
   <label for="ctype">Order type</label><select id="ctype"></select><p><small id="terms"></small></p>
   <div class="total"><span>Estimated total</span><span id="ctotal"></span></div><button id="place" class="pill dark wide" data-act="place">Place order</button>
-  ${load('nl-last') ? `<p><a href="track.html#${esc(load('nl-last'))}">View my last order</a></p>` : ''}</aside><div id="toast" role="status"></div>`);
+  ${load('nl-last') ? `<p><a href="track.html#${esc(load('nl-last'))}">View my last order</a></p>` : ''}</aside>`);
 
 if (POS) {
   $('#ctotal').parentElement.insertAdjacentHTML('afterend', '<label for="pay">Payment</label><select id="pay"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="card">Card</option></select><label for="cash">Cash received</label><input id="cash" type="number" min="0"><h3 id="change"></h3>');
@@ -161,6 +161,7 @@ function segments() {
   if ($('#seg')) $('#seg').innerHTML = [...$('#ctype').options].map(o => `<button type="button" data-act="type" data-v="${o.value}" class="${o.selected ? 'on' : ''}" aria-pressed="${o.selected}">${o.textContent}</button>`).join('');
 }
 const acts = {
+  unavail: b => toast(product(+b.dataset.id).name + ' is currently out of stock', 'error', 'Item Unavailable'),
   type: b => { $('#ctype').value = b.dataset.v; segments(); },
   clear: () => { if (confirm('Remove everything from your cart?')) { cart = []; renderCart(); } },
   editLine: b => openAdd(product(cart[b.dataset.i].productId), Number(b.dataset.i)),
@@ -186,12 +187,12 @@ $('#dlg')?.addEventListener('close', () => {
   const quantity = Math.min(20, Math.max(1, Math.floor(+$('#iq').value) || 1));
   const line = { productId: adding.id, quantity, options, note: $('#in').value.trim() };
   if (editAt < 0) cart.push(line); else cart[editAt] = line;
-  $('#dlg').returnValue = ''; renderCart(); if (editAt < 0) toast(adding.name + ' added to your cart');
+  $('#dlg').returnValue = ''; renderCart(); if (editAt < 0) notify('success', 'Added to Cart', `${line.quantity}x ${adding.name} · ${money(unit(line) * line.quantity)}`, POS ? {} : { label: 'View Cart', run: () => document.body.classList.add('drawer-open') });
 });
 $('#cform')?.addEventListener('submit', async e => {
   e.preventDefault();
-  try { await api('/api/messages', { name: $('#cn').value, email: $('#ce').value, body: $('#cm').value }); e.target.reset(); toast('Message sent. Thank you!'); }
-  catch (err) { toast(err.message); }
+  try { await api('/api/messages', { name: $('#cn').value, email: $('#ce').value, body: $('#cm').value }); e.target.reset(); toast('Thank you!', 'success', 'Message sent'); }
+  catch (err) { toast(err.message, 'error', 'Not sent'); }
 });
 if (document.body.dataset.page === 'home') {
   const solid = () => $('#nav').classList.toggle('solid', scrollY > 40);
@@ -199,7 +200,7 @@ if (document.body.dataset.page === 'home') {
 }
 
 api('/api/shops/1/menu').then(d => {
-  menu = d.products; shop = d.shop; cat = page === 'order' ? 'All' : menu[0]?.category;
+  menu = d.products; shop = d.shop; cat = page === 'order' || page === 'menu' ? 'All' : menu[0]?.category;
   if (page === 'order') {
     $('#branch').textContent = '☕ ' + shop.name;
     const code = load('nl-qr', null);

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: newlands-cafe
+    name: newlands-web
     runtime: node
     region: singapore
     plan: starter            # paid; stays awake so notification retries keep running
@@ -10,6 +10,33 @@ services:
     startCommand: npm start
     healthCheckPath: /health
     envVars:
+      - { key: APP_MODE, value: web }
+      - { key: NODE_ENV, value: production }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: DATABASE_URL, sync: false }
+      - { key: DATABASE_CA, sync: false }
+      - { key: SUPABASE_URL, sync: false }
+      - { key: SUPABASE_PUBLISHABLE_KEY, sync: false }
+      - { key: SUPABASE_SECRET_KEY, sync: false }
+      - { key: TOKEN_SECRET, sync: false }
+      - { key: PUBLIC_URL, sync: false }
+      - { key: PRINT_AGENT_KEY, sync: false }
+      - { key: SEMAPHORE_API_KEY, sync: false }
+      - { key: SEMAPHORE_SENDER, sync: false }
+      - { key: VAPID_PUBLIC_KEY, sync: false }
+      - { key: VAPID_PRIVATE_KEY, sync: false }
+      - { key: VAPID_SUBJECT, sync: false }
+  - type: web
+    name: newlands-staff
+    runtime: node
+    region: singapore
+    plan: starter            # paid; stays awake so notification retries keep running
+    numInstances: 1          # live staff updates are held in memory
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - { key: APP_MODE, value: staff }
       - { key: NODE_ENV, value: production }
       - { key: TRUST_PROXY, value: "1" }
       - { key: DATABASE_URL, sync: false }

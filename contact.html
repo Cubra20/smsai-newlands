@@ -1,53 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Contact Us · Newland’s Café</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="theme.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
 </head>
 <body data-page="contact">
-<header class="nav" id="nav">
-  <a class="brand" href="index.html"><img src="images/logo.png.png" alt=""><span>NEWLANDS</span></a>
-  <nav class="links"><a href="index.html">Home</a><a href="menu.html">Menu</a><a href="story.html">Our Story</a><a href="contact.html" class="on">Contact Us</a></nav>
-  <button class="orderbtn" data-act="drawer">My Order <b id="count">0</b></button>
-</header>
-
 <main>
-    <!-- LEFT: form -->
-<section id="contact">
-  <div>
-    <h2 class="contact_uss">Contact Us</h2>
-    <form id="cform">
-      <label class="contact_content" for="cn">Your name</label><input id="cn" required maxlength="40">
-      <label class="contact_content" for="ce">Email</label><input id="ce" type="email" required>
-      <label class="contact_content" for="cm">Message</label><textarea id="cm" rows="4" required maxlength="400"></textarea>
-      <p><button class="pill gold">Send message</button></p>
-    </form>
-  </div>
-    <div>
-      <h3 class="contact_uss">Address</h3>
-      <p class="contact_content">Sisters of Mary School - Adlas, Inc. Brgy. Adlas, Silang, Cavite</p>
-      <p></p>
-      <h3 class="contact_uss">Opening Hours</h3>
-      <p class="contact_content">Monday to Friday: 4:30 PM - 5:30 PM</p>
-      <p class="contact_content">Saturday to Sunday: 9:00 AM - 5:30 pm</p>
-      <p></p>
-      <h3 class="contact_uss">Phone</h3>
-      <p class="contact_content">(+639) 123-4567</p>
-      <p></p>
-      <h3 class="contact_uss">Email</h3>
-      <p class="contact_content">newlands.cafe@gmail.com</p>
-    </div>
-  </section>
-  </main>
-
+<section class="intro"><p class="kick">Get in touch</p><h1>We’d Love to Hear<br>From You</h1><p>A question, an event, or just hello? Send us a message.</p></section><section class="two"><form id="cform" class="card body"><h2>Send Us a Message</h2><label>Full name<input id="cn" required maxlength="40"></label><label>Email<input id="ce" type="email" required></label><label>Subject<select id="cs"><option>General inquiry</option><option>Event inquiry</option><option>Feedback</option></select></label><label>Message<textarea id="cm" rows="5" required maxlength="370"></textarea></label><button class="btn">Send Message →</button></form><div><div class="card body" id="info"></div><div class="ph tall" data-photo="contact"></div></div></section><section class="narrow"><h2>Frequently Asked Questions</h2><div id="faq"></div></section>
 </main>
+<script src="toast.js"></script>
+<script src="content.js"></script>
+<script src="site.js"></script>
 
-<footer class="sitefoot">Newland’s Café · Sisters of Mary School · <a href="manage.html">Staff: Manage</a></footer>
-<script src="shop.js"></script>
 </body>
 </html>
