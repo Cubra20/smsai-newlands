@@ -136,6 +136,11 @@ test('order flow', async t => {
     one.close();
   }
   assert.equal((await call('POST', '/api/subscribe', { email: 'a@b.co' })).status, 201);
+  assert.equal((await call('POST', '/api/shops/1/calls', { qr: 'fake' })).status, 404);
+  for (let i = 0; i < 2; i++) assert.equal((await call('POST', '/api/shops/1/calls', { qr: code })).status, 201);
+  const calls = (await call('GET', '/api/staff/calls', null, { cookie })).body;
+  assert.equal(calls.length, 1, 'one open call per table');
+  assert.equal((await call('POST', `/api/staff/calls/${calls[0].id}/done`, {}, { cookie })).status, 200);
   const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
   assert.equal(report.body.days[0].completed, 1);
 });

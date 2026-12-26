@@ -1,0 +1,33 @@
+/* Customer menu: phone layout first, order panel beside the menu from 1100px. */
+html body.o2{background:#faf6ef;}
+body.o2 .ohdr{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"logo pill act" "search search search" "seg seg seg";gap:.5rem .75rem;align-items:center;background:#fff;border-bottom:1px solid var(--line);padding:.6rem max(.8rem,calc((100% - 1500px)/2));}
+.ologo{grid-area:logo;display:flex;align-items:center;gap:.4rem;text-decoration:none;font:600 1.25rem 'Playfair Display',Georgia,serif;color:#35190c!important;} .ologo img{height:36px;width:36px;object-fit:contain;} .ologo small{display:block;font:600 .5rem Inter,sans-serif;letter-spacing:.18em;text-transform:uppercase;}
+.tpill{grid-area:pill;justify-self:center;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#f5eadc;border-radius:99px;padding:.35rem .8rem;font-size:.8rem;color:#2f7d4a;} .tpill b,.tpill span{color:#35190c;}
+.hseg{grid-area:seg;display:flex;background:#f1e9de;border-radius:99px;padding:3px;} .hseg button{flex:1;border:0;background:none;border-radius:99px;min-height:36px;padding:0 1rem;white-space:nowrap;cursor:pointer;} .hseg button.on{background:#8a4b28;color:#fff;}
+body.o2 #q{grid-area:search;width:100%;border-radius:99px;}
+.hact{grid-area:act;display:flex;gap:.4rem;justify-content:flex-end;} .hact button{white-space:nowrap;background:#fff;border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 .7rem;cursor:pointer;} .hact #histbtn{display:none;}
+body.o2 main.olayout{max-width:1500px;margin:0 auto;padding:1rem .8rem 7rem;display:grid;grid-template-columns:minmax(0,1fr);gap:1.5rem;align-items:start;}
+body.o2 .olayout>section{min-width:0;text-align:center;} .o2 .kick{color:#8a4b28;font-weight:600;font-size:.75rem;letter-spacing:.16em;text-transform:uppercase;margin:0;}
+body.o2 h1{font:600 clamp(1.6rem,4vw,2.4rem)/1.15 'Playfair Display',Georgia,serif;margin:.2rem 0;} .o2 .sub{color:#75665a;margin:0 0 .6rem;}
+body.o2 #tabs.cats{display:flex;gap:.5rem;overflow-x:auto;justify-content:safe center;padding:.3rem 0 .8rem;margin:0;} body.o2 #tabs.cats button{flex:none;}
+body.o2 #items{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:1rem;text-align:left;padding:0;}
+.mcard{display:flex;flex-direction:column;min-width:0;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;box-shadow:0 8px 20px -16px #35190c88;} .mcard.out{opacity:.55;}
+body.o2 .mcard .ph{height:150px;border-radius:0;flex:none;} .mbody{flex:1;display:flex;flex-direction:column;gap:.3rem;padding:.8rem;} body.o2 .mbody h3{font:600 1.02rem Inter,sans-serif;margin:0;} .mbody p{margin:0;flex:1;font-size:.82rem;color:#75665a;} .mbody b{color:#8a4b28;}
+.o2 .round{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#8a4b28;color:#fff;font-size:1.3rem;cursor:pointer;}
+#side{display:none;}
+body.o2 #bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 20px));max-width:none;z-index:15;display:flex;align-items:center;gap:.8rem;background:#35190c;color:#fff;border-radius:14px;padding:.6rem .7rem .6rem 1rem;margin:0;}
+#bar>div{flex:1;min-width:0;} #bar small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#d9c8b6;} #bar button{flex:none;background:#8a4b28;color:#fff;border:0;border-radius:10px;min-height:44px;padding:0 .9rem;cursor:pointer;}
+body.o2 #hist{margin:auto;border-radius:16px;width:min(420px,94vw);}
+@media(max-width:420px){.ologo span{display:none;} #bar button{font-size:.8rem;padding:0 .6rem;}}
+@media(min-width:700px){body.o2 .ohdr{grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"logo pill seg act" "search search search search";} .hact #histbtn{display:block;}}
+@media(min-width:1100px){
+  body.o2 .ohdr{grid-template-columns:auto minmax(0,auto) auto minmax(220px,1fr) auto;grid-template-areas:"logo pill seg search act";gap:1rem;}
+  body.o2 main.olayout{grid-template-columns:minmax(0,1fr) 380px;padding:1.5rem 1.5rem 2rem;}
+  body.o2 .olayout>section{text-align:left;} body.o2 #tabs.cats{justify-content:flex-start;flex-wrap:wrap;}
+  .hact .cartbtn,body.o2 #bar{display:none!important;}
+  #side{display:block;position:sticky;top:84px;max-height:calc(100vh - 100px);overflow-y:auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:1.2rem;}
+  body.o2 #side h2{font:600 1.5rem 'Playfair Display',Georgia,serif;margin:0 0 .6rem;} #side h2 small{font:400 .85rem Inter,sans-serif;}
+  .sline{display:flex;gap:.7rem;border-top:1px solid var(--line);padding:.7rem 0;} .sline>div{flex:1;min-width:0;} .sline small{display:block;} .sline .qty{display:flex;gap:.6rem;align-items:center;} .sline .qty button{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;background:#fff;}
+  body.o2 #snote{margin:.6rem 0;width:100%;} #side .between{padding:.15rem 0;} #side .grand{font-size:1.3rem;font-weight:700;border-top:1px solid var(--line);margin-top:.4rem;padding-top:.5rem;}
+  .checkout{width:100%;min-height:48px;margin-top:.8rem;border:0;border-radius:10px;background:#8a4b28;color:#fff;font-weight:600;cursor:pointer;} .checkout:disabled{opacity:.45;}
+}

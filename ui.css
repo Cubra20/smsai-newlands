@@ -137,3 +137,17 @@ body.ui-pos .sites{margin:0 0 .8rem;} body.ui-pos .sites button{flex:0 0 170px;b
 }
 body.ui .drow{display:grid;grid-template-columns:2fr 1fr 1fr;gap:.5rem;margin-bottom:.4rem;}
 body.ui-pos #disc{min-height:36px!important;padding:.2rem .4rem!important;}
+/* Tablet counter: products and ticket stay side by side. */
+@media(min-width:700px) and (max-width:1000px){
+  body.ui-pos{display:grid!important;grid-template:auto 1fr/minmax(0,1fr) 340px;height:100vh;height:100dvh;overflow:hidden!important;}
+  body.ui-pos #drawer{display:block;margin:.6rem .6rem .6rem 0!important;padding:.7rem;min-height:0;}
+  body.ui-pos #items{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));}
+  body.ui .tools,body.ui .quick,body.ui .methods{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:1100px){body.ui .pbar{flex-wrap:wrap;row-gap:.4rem;} body.ui .pbar #q{order:9;flex:1 0 100%;max-width:none;}}
+#jump{display:none;}
+@media(max-width:699px){
+  body.ui-pos #jump{display:block;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:25;min-height:48px;border:0;border-radius:12px;background:#35190c;color:#fff;font-weight:600;}
+  body.ui-pos{padding-bottom:70px;}
+  body.ui-admin aside{gap:.4rem;padding:.6rem;} body.ui-admin .mecard{display:flex;justify-content:space-between;align-items:center;}
+}

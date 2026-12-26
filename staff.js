@@ -33,6 +33,9 @@ async function refresh() {
     const fresh = orders.filter(o => o.status === 'awaiting_confirmation').map(o => o.id);
     if (seen && fresh.some(i => !seen.has(i))) { beep(); notify('info', 'New order', 'A new order is waiting in the queue'); }
     seen = new Set(fresh);
+    const calls = await api('/api/staff/calls');
+    for (const c of calls) if (!called.has(c.id)) { called.add(c.id); beep(); notify('warning', `${c.label} is calling`, 'Please assist this table'); }
+    $('#calls').innerHTML = calls.map(c => `<button class="ghost" data-act="answered" data-id="${c.id}">🛎 ${esc(c.label)} · Done</button>`).join('');
     $('#net').textContent = ''; $('#conn').textContent = '● Connected'; render();
   } catch (e) { if (!$('#net').textContent) notify('warning', 'Reconnecting…', 'Live updates paused'); $('#conn').textContent = '○ Offline'; $('#net').textContent = 'Not up to date: ' + e.message; }
 }
@@ -82,7 +85,9 @@ async function loadMessages() {
   $('#msgs').innerHTML = list.map(m => `<article><h4>${esc(m.name)} · ${esc(m.email)}</h4><p>${esc(m.body)}</p></article>`).join('') || '<p>No messages.</p>';
 }
 
+const called = new Set();
 const acts = {
+  async answered(b) { await api(`/api/staff/calls/${b.dataset.id}/done`, 'POST', {}); await refresh(); },
   async print(b) { await api(`/api/staff/orders/${b.dataset.id}/print`, 'POST', { kind: b.dataset.v }); },
   view(b) { view = b.dataset.v; render(); },
   async tv(b) {
