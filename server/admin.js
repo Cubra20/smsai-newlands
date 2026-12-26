@@ -19,6 +19,7 @@ module.exports = (app, auth, supa) => {
   app.get('/api/admin/data', boss, async (req, res) => {
     const s = [req.user.shop_id];
     res.json({
+      site: process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`, me: { name: req.user.name, role: req.user.role },
       shop: (await q('select * from shops where id=$1', s))[0],
       categories: await q('select * from categories where shop_id=$1 order by position,id', s),
       products: await q(`select p.*,array(select group_id from product_modifier_groups m where m.product_id=p.id) groups
@@ -89,6 +90,7 @@ module.exports = (app, auth, supa) => {
     const [row] = await q('select code from shop_qr_codes where code=$1 and shop_id=$2', [req.params.code, req.user.shop_id]);
     if (!row) throw fail(404, 'Not found');
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+    if (req.query.format === 'png') return res.type('png').attachment('qr.png').send(await QR.toBuffer(`${site}/order.html?qr=${row.code}`, { width: 900, margin: 4 }));
     res.type('svg').send(await QR.toString(`${site}/order.html?qr=${row.code}`, { type: 'svg', width: 600, margin: 4 }));
   });
 
@@ -97,13 +99,23 @@ module.exports = (app, auth, supa) => {
     const today = "o.shop_id=$1 and o.business_date=(now() at time zone (select timezone from shops where id=$1))::date";
     res.json({
       stats: (await q(`select count(*)::int orders,coalesce(sum(total) filter(where status='completed'),0) sales,
-        count(*) filter(where status not in('completed','rejected','cancelled'))::int active from orders o where ${today}`, s))[0],
+        count(*) filter(where status not in('completed','rejected','cancelled'))::int active,count(*) filter(where status='completed')::int done from orders o where ${today}`, s))[0],
       rating: (await q('select round(avg(rating),1) food,round(avg(shop_rating),1) shop,count(*)::int n from feedback f join orders o on o.id=f.order_id where o.shop_id=$1', s))[0],
-      hours: await q(`select extract(hour from o.created_at at time zone (select timezone from shops where id=$1))::int h,count(*)::int n from orders o where ${today} group by 1 order by 1`, s),
-      top: await q(`select i.name,sum(i.quantity)::int n from order_items i join orders o on o.id=i.order_id where o.shop_id=$1 and o.status='completed' group by 1 order by 2 desc limit 5`, s),
-      recent: await q('select queue_number,status,source,total from orders o where shop_id=$1 order by created_at desc limit 8', s),
+      hours: await q(`select extract(hour from o.created_at at time zone (select timezone from shops where id=$1))::int h,count(*)::int n,coalesce(sum(total) filter(where status='completed'),0) sales from orders o where ${today} group by 1 order by 1`, s),
+      compare: (await q(`with t as (select (now() at time zone timezone)::date d from shops where id=$1)
+        select count(*) filter(where business_date=d-1)::int yesterday,coalesce(sum(total) filter(where business_date=d-7 and status='completed'),0) lastweek,
+        count(*) filter(where business_date=d and status='awaiting_confirmation')::int waiting,count(*) filter(where business_date=d and status='preparing')::int preparing
+        from orders,t where shop_id=$1`, s))[0],
+      top: await q(`select i.name,sum(i.line_total) sales,sum(i.quantity)::int n from order_items i join orders o on o.id=i.order_id where o.shop_id=$1 and o.status='completed' group by 1 order by 2 desc limit 5`, s),
+      recent: await q(`select queue_number,status,source,customer_name,order_type,point_label,total,(select string_agg(quantity||'x '||name,', ') from order_items i where i.order_id=o.id) items from orders o where shop_id=$1 order by created_at desc limit 8`, s),
       reviews: await q('select o.queue_number,f.rating,f.shop_rating,f.comment from feedback f join orders o on o.id=f.order_id where o.shop_id=$1 order by f.created_at desc limit 20', s),
     });
+  });
+
+  app.get('/api/admin/orders', boss, async (req, res) => {
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    res.json(await q(`select queue_number,status,customer_name,order_type,point_label,total,business_date::text date,(select string_agg(quantity||'x '||name,', ') from order_items i where i.order_id=o.id) items
+      from orders o where shop_id=$1 and business_date between $2 and $3 order by created_at desc limit 500`, [req.user.shop_id, day.parse(req.query.from), day.parse(req.query.to)]));
   });
 
   app.get('/api/admin/reports', boss, async (req, res) => {

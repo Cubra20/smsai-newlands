@@ -2,6 +2,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const peso = n => '₱' + Number(n).toLocaleString('en-PH');
+const money = n => '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const page = document.body.dataset.page, POS = page === 'pos', CART = POS ? 'nl-pos-cart' : 'nl-cart';
@@ -48,11 +49,19 @@ function renderCart() {
   $('#cart').innerHTML = cart.map((l, i) => `<div class="line"><div>${esc(product(l.productId).name)}<small>${esc([...chosen(l).map(o => o.name), l.note].filter(Boolean).join(', '))} · ${peso(unit(l))}</small></div>
     <div class="qty"><button data-act="dec" data-i="${i}" aria-label="Fewer">−</button>${l.quantity}<button data-act="inc" data-i="${i}" aria-label="More">+</button></div></div>`).join('') || '<p><small>Your order is empty.</small></p>';
   $('#ctotal').textContent = peso(cart.reduce((s, l) => s + unit(l) * l.quantity, 0));
+  if (page === 'order') {
+    $('#cart').innerHTML = `<h5>Your items (${cart.length})</h5>` + (cart.map((l, i) => { const p = product(l.productId);
+      return `<div class="citem"><div class="ph">${picture(p)}</div><div><div class="between"><b>${l.quantity}x ${esc(p.name)}</b><b>${money(unit(l) * l.quantity)}</b></div><small>${esc([...chosen(l).map(o => o.name), l.note].filter(Boolean).join(' · '))}</small>
+        <div><button class="tl" data-act="editLine" data-i="${i}">Edit</button><button class="tl" data-act="removeLine" data-i="${i}">Remove</button></div></div></div>`; }).join('') || '<p>Your cart is empty.</p>');
+    const total = money(cart.reduce((s, l) => s + unit(l) * l.quantity, 0));
+    $('#ctotal').textContent = total; $('#place').textContent = 'Place Order · ' + total; $('#place').disabled = !cart.length;
+  }
   keep(CART, cart);
   if (POS && menu.length && (cart.length || lastShown.type === 'cart')) show({ type: 'cart', total: cart.reduce((s, l) => s + unit(l) * l.quantity, 0),
     lines: cart.map(l => ({ name: product(l.productId).name, options: chosen(l).map(o => o.name).join(', '), quantity: l.quantity, amount: unit(l) * l.quantity })) });
   if (POS) change();
-  const bar = $('#bar'); if (bar) bar.hidden = !cart.length;
+  const bar = $('#bar');
+  if (bar) { bar.hidden = !cart.length; bar.textContent = `View cart (${$('#count').textContent}) · ${$('#ctotal').textContent}`; }
 }
 function change() {
   const due = cart.reduce((s, l) => s + unit(l) * l.quantity, 0), got = Number($('#cash').value);
@@ -62,21 +71,36 @@ function change() {
 function renderMenu() {
   if (!$('#items')) return;
   const q = $('#q').value.trim().toLowerCase();
-  const list = menu.filter(p => q ? `${p.name} ${p.category}`.toLowerCase().includes(q) : p.category === cat);
+  const list = menu.filter(p => q ? `${p.name} ${p.category}`.toLowerCase().includes(q) : cat === 'All' || p.category === cat);
   $('#items').classList.toggle('grid', full || !!q);
-  $('#tabs').innerHTML = [...new Set(menu.map(p => p.category))].map(c => `<button data-act="cat" data-v="${esc(c)}" class="${!q && c === cat ? 'on' : ''}">${esc(c)}</button>`).join('');
+  $('#tabs').innerHTML = [...(page === 'order' ? ['All'] : []), ...new Set(menu.map(p => p.category))].map(c => `<button data-act="cat" data-v="${esc(c)}" class="${!q && c === cat ? 'on' : ''}">${esc(c)}</button>`).join('');
+  if (page === 'order') {
+    const row = p => `<article class="row ${p.available ? '' : 'out'}" ${p.available ? `data-act="add" data-id="${p.id}"` : ''}><div class="ph">${picture(p)}</div><div><h4>${esc(p.name)}</h4><p>${esc(p.description || p.category)}</p>
+      <div><b>${money(p.price)}</b>${p.available ? '' : '<span class="soldout">Out of stock</span>'}<button class="add" data-act="add" data-id="${p.id}" aria-label="Add ${esc(p.name)}" ${p.available ? '' : 'disabled'}>+</button></div></div></article>`;
+    $('#items').innerHTML = [...new Set(list.map(p => p.category))].map(c => { const g = list.filter(p => p.category === c);
+      return `<h3 class="sec">${esc(c)}<small>(${g.length})</small></h3>` + g.map(row).join(''); }).join('') || '<p>No items found.</p>';
+    return;
+  }
   $('#items').innerHTML = list.map(p => `<article class="card ${p.available ? '' : 'out'}">${picture(p)}${p.available ? '' : '<span class="badge">Sold out</span>'}
     <div class="glass"><small>${esc(p.category)}</small><h4>${esc(p.name)}</h4><small>${esc(p.description)}</small><span>${peso(p.price)}</span>
     <button class="plus" data-act="add" data-id="${p.id}" aria-label="Add ${esc(p.name)}" ${p.available ? '' : 'disabled'}>+</button></div></article>`).join('') || '<p class="note">No items found.</p>';
 }
 
-function openAdd(p) {
-  adding = p; $('#dt').textContent = p.name;
-  $('#db').innerHTML = p.modifierGroups.map(g => {
+let editAt = -1;
+function sheetTotal() {
+  const extra = [...$('#db').querySelectorAll('input:checked')].reduce((s, x) => s + Number(x.dataset.price), 0);
+  $('#dlg button[value=ok]').textContent = `${editAt < 0 ? 'Add to Cart' : 'Update item'} · ${money((Number(adding.price) + extra) * $('#iq').value)}`;
+  $('#icount').textContent = $('#in').value.length + ' / 100';
+}
+function openAdd(p, at = -1) {
+  adding = p; editAt = at; const line = cart[at];
+  $('#dt').textContent = p.name;
+  $('#db').innerHTML = `<div class="phead"><div class="ph">${picture(p)}</div><div><p>${esc(p.description || p.category)}</p><b>${money(p.price)}</b></div></div>` + p.modifierGroups.map(g => {
     const one = g.min === 1 && g.max === 1;
-    return `<label>${esc(g.name.replace(/ \(.*\)/, ''))}</label>` + g.options.map((o, i) => `<label><input type="${one ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${one && !i ? 'checked' : ''}>${esc(o.name)}${Number(o.price) ? ' +' + peso(o.price) : ''}</label>`).join('');
-  }).join('') + '<label for="iq">Quantity</label><input id="iq" type="number" min="1" max="20" value="1"><label for="in">Special instructions</label><input id="in" maxlength="100">';
-  $('#dlg').showModal();
+    return `<fieldset><legend>${esc(g.name.replace(/ \(.*\)/, ''))}<span>${g.min ? 'Required' : 'Optional'}</span></legend><div class="opts">` + g.options.map((o, i) => `<label class="opt"><input type="${one ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" data-price="${o.price}" ${(line ? line.options.includes(o.id) : one && !i) ? 'checked' : ''}>${esc(o.name)}${Number(o.price) ? ' (+' + peso(o.price) + ')' : ''}</label>`).join('') + '</div></fieldset>';
+  }).join('') + `<label for="in">Special instructions</label><input id="in" maxlength="100" placeholder="Less ice, no straw…" value="${esc(line?.note || '')}"><small id="icount"></small>
+    <div class="stepper"><button type="button" data-act="less" aria-label="Fewer">−</button><input id="iq" readonly aria-label="Quantity" value="${line?.quantity || 1}"><button type="button" data-act="more" aria-label="More">+</button></div>`;
+  sheetTotal(); $('#dlg').showModal();
 }
 
 async function place() {
@@ -126,7 +150,23 @@ if (POS) {
   document.addEventListener('click', e => { if (!opened || e.target.closest('#screenbtn')) openScreen(); });
   fetch('/api/staff/me').then(r => { if (!r.ok) location.href = 'manage.html'; });
 }
+if (page === 'order') {
+  $('#drawer .dh').innerHTML = '<button class="tl" data-act="drawer" aria-label="Back to menu">←</button><h3>Your Order</h3><button class="tl" data-act="clear">Clear cart</button>';
+  $('label[for="ctype"]').textContent = 'Order type';
+  $('#ctype').insertAdjacentHTML('afterend', '<div class="seg" id="seg"></div><p id="where"></p>');
+  $('#terms').parentElement.insertAdjacentHTML('beforebegin', '<div class="pay"><div class="between"><b>Pay at the counter</b><span>UNPAID</span></div><small id="paynote">Pay when you give your queue number.</small></div>');
+  $('#place').insertAdjacentHTML('afterend', '<p><small>You get your queue number after placing the order. Totals are checked again by the shop.</small></p>');
+}
+function segments() {
+  if ($('#seg')) $('#seg').innerHTML = [...$('#ctype').options].map(o => `<button type="button" data-act="type" data-v="${o.value}" class="${o.selected ? 'on' : ''}" aria-pressed="${o.selected}">${o.textContent}</button>`).join('');
+}
 const acts = {
+  type: b => { $('#ctype').value = b.dataset.v; segments(); },
+  clear: () => { if (confirm('Remove everything from your cart?')) { cart = []; renderCart(); } },
+  editLine: b => openAdd(product(cart[b.dataset.i].productId), Number(b.dataset.i)),
+  removeLine: b => { cart.splice(b.dataset.i, 1); renderCart(); },
+  less: () => { $('#iq').value = Math.max(1, $('#iq').value - 1); sheetTotal(); },
+  more: () => { $('#iq').value = Math.min(20, Number($('#iq').value) + 1); sheetTotal(); },
   drawer: () => document.body.classList.toggle('drawer-open'),
   inc: b => { const l = cart[b.dataset.i]; if (l.quantity < 20) l.quantity++; renderCart(); },
   dec: b => { if (!--cart[b.dataset.i].quantity) cart.splice(b.dataset.i, 1); renderCart(); },
@@ -139,12 +179,14 @@ const acts = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) acts[b.dataset.act]?.(b); });
 $('#q')?.addEventListener('input', renderMenu);
+$('#dlg')?.addEventListener('input', sheetTotal);
 $('#dlg')?.addEventListener('close', () => {
   if ($('#dlg').returnValue !== 'ok') return;
   const options = [...$('#db').querySelectorAll('input:checked')].map(x => +x.value);
   const quantity = Math.min(20, Math.max(1, Math.floor(+$('#iq').value) || 1));
-  cart.push({ productId: adding.id, quantity, options, note: $('#in').value.trim() });
-  $('#dlg').returnValue = ''; renderCart(); toast(adding.name + ' added to My Order');
+  const line = { productId: adding.id, quantity, options, note: $('#in').value.trim() };
+  if (editAt < 0) cart.push(line); else cart[editAt] = line;
+  $('#dlg').returnValue = ''; renderCart(); if (editAt < 0) toast(adding.name + ' added to your cart');
 });
 $('#cform')?.addEventListener('submit', async e => {
   e.preventDefault();
@@ -157,11 +199,16 @@ if (document.body.dataset.page === 'home') {
 }
 
 api('/api/shops/1/menu').then(d => {
-  menu = d.products; shop = d.shop; cat = menu[0]?.category;
+  menu = d.products; shop = d.shop; cat = page === 'order' ? 'All' : menu[0]?.category;
+  if (page === 'order') {
+    $('#branch').textContent = '☕ ' + shop.name;
+    const code = load('nl-qr', null);
+    if (code) api('/api/shops/1/qr/' + encodeURIComponent(code)).then(r => { $('#table').textContent = r.label; if ($('#where')) $('#where').textContent = 'Ordering from: ' + r.label; }).catch(() => {});
+  }
   cart = cart.filter(l => product(l.productId));
   $('#ctype').innerHTML = shop.orderTypes.map(t => `<option value="${t}">${t === 'dine_in' ? 'Dine in' : 'Pickup'}</option>`).join('');
   $('#terms').textContent = shop.pickupNote + (shop.prepMinutes ? ` About ${shop.prepMinutes} minutes.` : '');
-  renderCart(); renderMenu();
+  renderCart(); renderMenu(); segments();
 }).catch(() => {
   $('#place').disabled = true;
   if ($('#items')) $('#items').innerHTML = '<p class="note">The menu is unavailable right now. Please reload or order at the counter.</p>';
