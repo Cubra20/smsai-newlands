@@ -19,6 +19,8 @@ $('#drawer').innerHTML = `<h3 id="title">New order</h3>
   <div class="go"><button data-act="bill" id="bill">Print bill</button><button data-act="place" id="place"></button></div>
   <p id="editbar"><button class="tl" data-act="saveEdit">Save changes</button><button class="tl" data-act="closeEdit">Close site order</button></p>`;
 
+document.body.insertAdjacentHTML('beforeend', '<button id="jump">View ticket</button>');
+$('#jump').addEventListener('click', () => $('#drawer').scrollIntoView({ behavior: 'smooth' }));
 renderMenu = () => {
   const q = $('#q').value.trim().toLowerCase();
   const cats = [...new Set(menu.map(p => p.category))];
@@ -45,6 +47,7 @@ renderCart = () => {
   $('.methods').innerHTML = till.methods.map(v => `<button data-act="method" data-v="${v}" class="${v === $('#pay').value ? 'on' : ''}">${names[v]}</button>`).join('');
   $('#disc').innerHTML = '<option value="">No discount</option>' + till.discounts.map(d => `<option value="${esc(d.id)}" ${off?.id === d.id ? 'selected' : ''}>${esc(d.name)} (${d.type === 'percent' ? d.value + '%' : peso(d.value)})</option>`).join('');
   if (!editing) keep(CART, cart);
+  $('#jump').textContent = `View ticket (${cart.length}) · ${money(total)} ↓`;
   if (cart.length || lastShown.type === 'cart') show({ type: 'cart', total, subtotal: subtotal(), discount: offAmount(), ...context(),
     lines: cart.map(l => ({ name: info(l).name, options: info(l).options, note: l.note, img: l.custom ? '' : picture(product(l.productId)), quantity: l.quantity, amount: info(l).price * l.quantity })) });
   change();
