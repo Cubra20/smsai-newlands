@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="referrer" content="no-referrer">
 <title>Your Order · Newland’s Café</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
@@ -46,7 +46,8 @@ function ring() {
 button.addEventListener('click', async () => {
   button.disabled = true;
   audio = new AudioContext();
-  const open = 'Keep this page open: it will alert you here.';
+  const open = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone
+    ? 'On iPhone: tap Share, then Add to Home Screen, open the new icon and tap this button again. Or keep this page open.' : 'Keep this page open: it will alert you here.';
   try {
     const { key } = await (await fetch('/api/push-key')).json();
     if (!key || !('serviceWorker' in navigator) || !('PushManager' in window)) { hint.textContent = open; return; }
@@ -57,7 +58,7 @@ button.addEventListener('click', async () => {
     const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
     const r = await fetch('/api/track/push', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Tracking-Token': location.hash.slice(1) }, body: JSON.stringify(sub) });
     if (!r.ok) throw 0;
-    hint.textContent = 'Notifications are on for this order. You can also keep this page open.';
+    hint.textContent = 'Notifications are on. You can close the browser; keep your phone switched on with internet.';
   } catch { hint.textContent = 'Could not turn on notifications. ' + open; button.disabled = false; }
 });
 async function check() {

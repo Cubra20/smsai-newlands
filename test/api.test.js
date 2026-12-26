@@ -110,6 +110,18 @@ test('order flow', async t => {
   assert.ok(over.recent.some(o => o.source === 'counter' && o.status === 'confirmed'));
   assert.ok((await admin('GET', '/orders?from=2000-01-01&to=2100-01-01')).body.length > 0);
   assert.equal((await admin('GET', `/qr/${code}/image?format=png`)).status, 200);
+  process.env.PRINT_AGENT_KEY = 'test-print-key-123456';
+  const printer = { enabled: true, type: 'network', address: '192.168.1.50', width: 48 };
+  assert.equal((await admin('PATCH', '/shop', { print_config: { receipt: printer, kitchen: { ...printer, enabled: false } }, vat_rate: 12 })).status, 200);
+  assert.equal((await admin('PATCH', '/shop', { print_config: { receipt: { ...printer, type: 'usb', address: '/etc/passwd' }, kitchen: printer } })).status, 400);
+  assert.equal((await call('POST', `/api/staff/orders/${oid}/print`, { kind: 'receipt' }, { cookie })).status, 200);
+  assert.equal((await call('POST', `/api/staff/orders/${oid}/print`, { kind: 'kitchen' }, { cookie })).status, 409, 'kitchen printer off');
+  assert.equal((await call('GET', '/api/print/jobs')).status, 401);
+  const agentKey = { authorization: 'Bearer test-print-key-123456' };
+  const jobs = (await call('GET', '/api/print/jobs', null, agentKey)).body;
+  assert.match(Buffer.from(jobs[0].data, 'base64').toString(), /TOTAL AMOUNT/);
+  assert.equal((await call('POST', '/api/print/jobs/' + jobs[0].id, { error: null }, agentKey)).status, 200);
+  assert.equal((await call('GET', '/api/print/jobs', null, agentKey)).body.length, 0);
   const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
   assert.equal(report.body.days[0].completed, 1);
 });

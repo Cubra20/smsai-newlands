@@ -8,7 +8,11 @@ const { fail } = require('./orders');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:00)?$/);
 const Shop = z.object({ name: z.string().trim().min(1).max(60), queue_prefix: z.string().regex(/^[A-Z]{0,3}$/), pickup_note: z.string().max(200),
   prep_minutes: z.number().int().min(1).max(240).nullable(), enforce_hours: z.boolean(), order_types: z.array(z.enum(['pickup', 'dine_in'])).min(1),
-  weekday_open: time, weekday_close: time, weekend_open: time, weekend_close: time }).partial().strict();
+  weekday_open: time, weekday_close: time, weekend_open: time, weekend_close: time,
+  address: z.string().max(120), phone: z.string().max(40), vat_rate: z.number().min(0).max(30),
+  print_config: z.object({ receipt: z.lazy(() => Printer), kitchen: z.lazy(() => Printer) }).strict() }).partial().strict();
+const Printer = z.object({ enabled: z.boolean(), type: z.enum(['network', 'usb']), address: z.string().trim().max(120), width: z.union([z.literal(32), z.literal(48)]) }).strict()
+  .refine(p => !p.enabled || (p.type === 'network' ? /^[\w.-]+(:\d{1,5})?$/.test(p.address) : /^(\\\\localhost\\[\w .-]+|\\\\\.\\COM\d+|\/dev\/(usb\/)?lp\d+)$/.test(p.address)));
 const role = z.enum(['admin', 'manager', 'staff']);
 
 module.exports = (app, auth, supa) => {
@@ -116,6 +120,12 @@ module.exports = (app, auth, supa) => {
     const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
     res.json(await q(`select queue_number,status,customer_name,order_type,point_label,total,business_date::text date,(select string_agg(quantity||'x '||name,', ') from order_items i where i.order_id=o.id) items
       from orders o where shop_id=$1 and business_date between $2 and $3 order by created_at desc limit 500`, [req.user.shop_id, day.parse(req.query.from), day.parse(req.query.to)]));
+  });
+
+  app.post('/api/admin/print-test', boss, async (req, res) => {
+    const kind = z.enum(['receipt', 'kitchen']).parse(req.body.kind);
+    if (!(await require('./print').queuePrint(pool, req.user.shop_id, null, [kind])).rowCount) throw fail(409, 'Switch that printer on and save first');
+    res.json({ ok: true });
   });
 
   app.get('/api/admin/reports', boss, async (req, res) => {

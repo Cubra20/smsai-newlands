@@ -37,7 +37,7 @@ body.ui .qc{background:#fff;border:1px solid var(--line);border-radius:12px;padd
 body.ui .qc p{margin:.2rem 0;} body.ui .qc ul{list-style:none;padding:0;margin:.6rem 0;} body.ui .qc small{display:block;} body.ui .ago{font-size:.8rem;color:#75665a;}
 body.ui .act{display:block;width:100%;min-height:44px;margin-top:.5rem;border-radius:8px;border:1px solid var(--rust);background:var(--rust);color:#fff;font-weight:600;text-align:center;line-height:42px;text-decoration:none;cursor:pointer;}
 body.ui .act.go{background:#2f8a50;border-color:#2f8a50;} body.ui .act.plain{background:#fff;color:#2b1c12;border-color:var(--line);} body.ui .link{background:none;border:0;text-decoration:underline;min-height:40px;cursor:pointer;}
-body.ui.tv .qc button,body.ui.tv .qc a,body.ui.tv .mtabs,body.ui.tv #find,body.ui.tv .qbar .ghost:not([data-act=tv]),body.ui.tv .ago{display:none;} body.ui.tv .qc h3{font-size:4rem;}
+body.ui.tv .reprint,body.ui.tv .qc button,body.ui.tv .qc a,body.ui.tv .mtabs,body.ui.tv #find,body.ui.tv .qbar .ghost:not([data-act=tv]),body.ui.tv .ago{display:none;} body.ui.tv .qc h3{font-size:4rem;}
 @media(max-width:760px){body.ui-queue .board{grid-template-columns:1fr;}}
 /* admin */
 body.ui-admin #manage{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh;}
