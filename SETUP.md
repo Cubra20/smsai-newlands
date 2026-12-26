@@ -43,3 +43,14 @@ GCash and card are recorded only; take those payments on your own terminal.
 Run `npm run migrate`. On `/pos.html`, pick a site order, change it if asked, then confirm payment.
 An order must be paid before "Start preparing", and cannot be edited after payment.
 To change a drink's size or add-ons, remove the line and add it again. An edited order uses current menu prices.
+
+## Printing
+1. `npm run migrate`. Put a long random `PRINT_AGENT_KEY` in the server's `.env` (or host settings).
+2. On the counter computer (Node 22+): copy the `print-agent` folder, copy `.env.example` to `.env`, fill it in, run `node --env-file=.env agent.js`. Keep it running.
+3. Network printers: give each a fixed IP in the router. Find them with `node agent.js scan 192.168.1` (use your network's first three numbers).
+   USB printers: install and share the printer in Windows, then use `\\localhost\SHARENAME` (Linux: `/dev/usb/lp0`).
+4. Admin > Settings: enter each address, tick "Print automatically", Save, then Test print. For counter-only printing, leave the barista printer off.
+Printers must support ESC/POS. The peso sign prints as "P".
+
+## SMS alerts (optional, paid)
+Create a Semaphore account, set `SEMAPHORE_API_KEY` (and an approved `SEMAPHORE_SENDER`), restart. Customers then see a "Text me" tick box.
