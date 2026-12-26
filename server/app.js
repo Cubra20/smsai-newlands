@@ -8,7 +8,7 @@ const { createOrder, setStatus, ITEMS, sha, fail, editOrder, payOrder, tokenFor 
 
 const id = z.coerce.number().int().positive().max(2147483647);
 const text = max => z.string().trim().min(1).max(max);
-const Order = z.object({ qr: z.string().max(40).nullable().default(null), name: text(40).nullable().default(null), mobile: z.string().regex(/^(\+63|0)9\d{9}$/).nullable().default(null),
+const Order = z.object({ smsOptIn: z.boolean().default(false), qr: z.string().max(40).nullable().default(null), name: text(40).nullable().default(null), mobile: z.string().regex(/^(\+63|0)9\d{9}$/).nullable().default(null),
   orderType: z.enum(['pickup', 'dine_in']), note: z.string().trim().max(200).default(''),
   items: z.array(z.object({ productId: id, quantity: z.number().int().min(1).max(20), options: z.array(id).max(10).default([]), note: z.string().trim().max(100).default('') }).strict()).min(1).max(20) }).strict();
 const money = z.number().min(0).max(100000).multipleOf(0.01);
@@ -80,7 +80,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
         (select coalesce(json_agg(json_build_object('id',o.id,'name',o.name,'price',o.price) order by o.id),'[]') from modifier_options o where o.group_id=g.id and o.available)) order by g.id),'[]')
         from product_modifier_groups pg join modifier_groups g on g.id=pg.group_id where pg.product_id=p.id) "modifierGroups"
       from products p join categories c on c.id=p.category_id where c.shop_id=$1 and not p.archived and not c.archived order by c.position,p.id`, [shop]);
-    res.json({ shop: info, products: rows });
+    res.json({ shop: { ...info, smsEnabled: !!process.env.SEMAPHORE_API_KEY }, products: rows });
   });
 
   app.get('/api/shops/:shop/qr/:code', async (req, res) => {
@@ -151,6 +151,26 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     res.json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
   });
+
+  // The print helper signs in with its own key, not a staff session.
+  const agent = (req, res, next) => {
+    const want = process.env.PRINT_AGENT_KEY, got = req.get('authorization') || '';
+    next(want && want.length >= 16 && crypto.timingSafeEqual(Buffer.from(sha(got)), Buffer.from(sha('Bearer ' + want))) ? undefined : fail(401, 'Bad print key'));
+  };
+  app.get('/api/print/jobs', agent, async (req, res) => res.json(await require('./print').claim(process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`)));
+  app.post('/api/print/jobs/:id', agent, async (req, res) => {
+    const error = z.string().max(200).nullable().parse(req.body.error);
+    await pool.query(`update print_jobs set attempts=attempts+1,error=$2,status=case when $2::text is null then 'sent' when attempts>=4 then 'failed' else 'pending' end where id=$1`, [id.parse(req.params.id), error]);
+    res.json({ ok: true });
+  });
+  app.post('/api/staff/orders/:id/print', auth(), async (req, res) => {
+    const kind = z.enum(['receipt', 'kitchen']).parse(req.body.kind), oid = z.string().uuid().parse(req.params.id);
+    if (!(await pool.query('select 1 from orders where id=$1 and shop_id=$2', [oid, req.user.shop_id])).rowCount) throw fail(404, 'Order not found');
+    if (!(await require('./print').queuePrint(pool, req.user.shop_id, oid, [kind])).rowCount) throw fail(409, 'That printer is switched off in Settings');
+    res.json({ ok: true });
+  });
+  app.get('/api/staff/print-status', auth(), async (req, res) => res.json((await pool.query(`select count(*)::int stuck,max(error) error from print_jobs where shop_id=$1
+    and created_at>now()-interval '10 minutes' and (status='failed' or (status='pending' and created_at<now()-interval '20 seconds'))`, [req.user.shop_id])).rows[0]));
 
   app.post('/api/messages', limit(5, 10), async (req, res) => {
     const m = z.object({ name: text(40), email: z.string().email().max(120), body: text(400) }).strict().parse(req.body);
@@ -225,7 +245,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'app.css', 'theme.css', 'ui.css', 'order.html', 'pos.html', 'display.html', 'pos.js', 'staff.js', 'shop.js', 'track.html'])
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'app.css', 'theme.css', 'ui.css', 'manifest.webmanifest', 'order.html', 'pos.html', 'display.html', 'pos.js', 'staff.js', 'shop.js', 'track.html'])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 

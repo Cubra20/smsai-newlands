@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { tx } = require('./db');
+const queuePrint = (...a) => require('./print').queuePrint(...a);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const cents = v => Math.round(Number(v) * 100);
@@ -67,6 +68,7 @@ async function payOrder(user, id, revision, payment, cash) {
     if (payment === 'cash' && !(cents(cash) >= cents(o.total))) throw fail(400, `Cash received is less than ${o.total}`);
     const q = (await c.query("update orders set paid_at=now(),payment_method=$2,status='confirmed',revision=revision+1 where id=$1 returning queue_number", [id, payment])).rows[0];
     await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,'confirmed',$2,$3)", [id, user.id, 'Paid: ' + payment]);
+    await queuePrint(c, user.shop_id, id);
     return { queueNumber: q.queue_number, total: o.total, change: payment === 'cash' ? (cents(cash) - cents(o.total)) / 100 : null, token: tokenFor(id) };
   });
 }
@@ -101,6 +103,8 @@ async function createOrder(shopId, key, body, counter) {
     const status = counter ? 'confirmed' : 'awaiting_confirmation';
     if (counter) await c.query("update orders set source='counter',status=$2,payment_method=$3,paid_at=now() where id=$1", [id, status, counter.payment]);
     await c.query('insert into order_status_history(order_id,status,actor) values($1,$2,$3)', [id, status, counter?.userId]);
+    if (body.smsOptIn && body.mobile) await c.query('update orders set sms_opt_in=true where id=$1', [id]);
+    if (counter) await queuePrint(c, shopId, id);
     return { queueNumber: number, total: (total / 100).toFixed(2), token };
   });
 }
@@ -123,6 +127,7 @@ async function setStatus(user, id, status, reason) {
     await c.query('update orders set status=$2 where id=$1', [id, status]);
     await c.query('insert into order_status_history(order_id,status,actor,reason) values($1,$2,$3,$4)', [id, status, user.id, reason]);
     if (status === 'ready') await c.query("insert into notification_outbox(order_id,event,channel) values($1,'ready_for_pickup','push') on conflict do nothing", [id]);
+    if (status === 'ready' && process.env.SEMAPHORE_API_KEY) await c.query("insert into notification_outbox(order_id,event,channel) select id,'ready_for_pickup','sms' from orders where id=$1 and sms_opt_in and mobile is not null on conflict do nothing", [id]);
     return { status };
   });
 }

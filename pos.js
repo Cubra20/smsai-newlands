@@ -73,6 +73,8 @@ async function loadQueue() {
     waiting = (await api('/api/staff/orders')).filter(o => !o.paid && ['awaiting_confirmation', 'confirmed'].includes(o.status));
     if (editing && !waiting.some(o => o.id === editing.id)) { toast(`Order ${editing.number} was handled elsewhere`); closeEdit(); }
     drawQueue();
+    const p = await api('/api/staff/print-status');
+    if (p.stuck) $('#queue').insertAdjacentHTML('afterbegin', `<div class="card2 err" role="alert">${p.stuck} print job(s) not printed. ${esc(p.error || 'Check that the print helper is running.')}</div>`);
   } catch (e) { if (e.status === 401) location.href = 'manage.html'; else $('#queue').textContent = 'Site orders are not updating. Retrying…'; }
 }
 const live = new EventSource('/api/staff/events');

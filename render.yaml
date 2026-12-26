@@ -19,6 +19,9 @@ services:
       - { key: SUPABASE_SECRET_KEY, sync: false }
       - { key: TOKEN_SECRET, sync: false }
       - { key: PUBLIC_URL, sync: false }
+      - { key: PRINT_AGENT_KEY, sync: false }
+      - { key: SEMAPHORE_API_KEY, sync: false }
+      - { key: SEMAPHORE_SENDER, sync: false }
       - { key: VAPID_PUBLIC_KEY, sync: false }
       - { key: VAPID_PRIVATE_KEY, sync: false }
       - { key: VAPID_SUBJECT, sync: false }

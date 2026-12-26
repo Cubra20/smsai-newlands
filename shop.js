@@ -108,7 +108,7 @@ async function place() {
   if (!cart.length) return toast('Add something to your order first');
   const mobile = $('#cmobile').value.replace(/[\s-]/g, '');
   if (mobile && !/^(\+63|0)9\d{9}$/.test(mobile)) return toast('Enter a mobile number like 09171234567, or leave it empty');
-  const body = { qr: POS ? null : load('nl-qr', null), name: $('#cname').value.trim() || null, mobile: mobile || null, orderType: $('#ctype').value, items: cart };
+  const body = { qr: POS ? null : load('nl-qr', null), name: $('#cname').value.trim() || null, mobile: mobile || null, smsOptIn: !POS && !!$('#smsok')?.checked, orderType: $('#ctype').value, items: cart };
   if (POS) {
     body.payment = $('#pay').value;
     const due = cart.reduce((s, l) => s + unit(l) * l.quantity, 0);
@@ -209,6 +209,7 @@ api('/api/shops/1/menu').then(d => {
   $('#ctype').innerHTML = shop.orderTypes.map(t => `<option value="${t}">${t === 'dine_in' ? 'Dine in' : 'Pickup'}</option>`).join('');
   $('#terms').textContent = shop.pickupNote + (shop.prepMinutes ? ` About ${shop.prepMinutes} minutes.` : '');
   renderCart(); renderMenu(); segments();
+  if (page === 'order' && shop.smsEnabled) $('#cmobile').insertAdjacentHTML('afterend', '<label><input type="checkbox" id="smsok">Text me when my order is ready (enter your number above)</label>');
 }).catch(() => {
   $('#place').disabled = true;
   if ($('#items')) $('#items').innerHTML = '<p class="note">The menu is unavailable right now. Please reload or order at the counter.</p>';

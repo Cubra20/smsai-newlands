@@ -117,7 +117,12 @@ const views = {
       <fieldset><legend>Order types</legend>${tick('order_types', 'dine_in', 'Dine-in', s.order_types.includes('dine_in'))}${tick('order_types', 'pickup', 'Pickup', s.order_types.includes('pickup'))}</fieldset>
       ${field('prep_minutes', 'Preparation minutes (optional)', 'number', 'min="1" max="240"')}${field('weekday_open', 'Weekdays open', 'time')}${field('weekday_close', 'Weekdays close', 'time')}${field('weekend_open', 'Weekend open', 'time')}${field('weekend_close', 'Weekend close', 'time')}</div>
       ${tick('enforce_hours', 'yes', 'Block orders outside opening hours', s.enforce_hours)}<label>Pickup instructions<textarea name="pickup_note" rows="3" maxlength="200" ${ro}>${esc(s.pickup_note)}</textarea></label>
-      <p class="info">SMS notifications are not set up. Customers get on-page alerts and optional browser notifications.</p>${ro ? '' : '<div class="end"><button type="reset" class="ghost">Cancel</button><button class="primary">Save settings</button></div>'}</form>`;
+      <div class="cols">${field('address', 'Address on receipt')}${field('phone', 'Phone on receipt')}${field('vat_rate', 'VAT included in prices (%), 0 hides it', 'number', 'min="0" max="30" step="0.01"')}</div>
+      <h3>Receipt printers</h3><div class="cols">${[['receipt', 'Counter printer (customer receipt)'], ['kitchen', 'Barista printer (preparation ticket)']].map(([k, label]) => { const p = s.print_config[k];
+        const sel = (name, v, list) => `<select name="${k}_${name}" ${ro}>${list.map(([x, t]) => `<option value="${x}" ${x === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+        return `<fieldset><legend>${label}</legend>${tick(k + '_enabled', 'yes', 'Print automatically', p.enabled)}<label>Connection${sel('type', p.type, [['network', 'Network (LAN or Wi-Fi)'], ['usb', 'USB / shared printer']])}</label>
+          <label>Address<input name="${k}_address" value="${esc(p.address)}" placeholder="192.168.1.50 or \\\\localhost\\POS58" ${ro}></label><label>Paper${sel('width', p.width, [[48, '80 mm'], [32, '58 mm']])}</label>
+          ${btn('Test print', () => run(async () => { await api('/print-test', 'POST', { kind: k }); alert('Test sent. It prints within a few seconds if the print helper is running.'); })).replace('<button', '<button type="button"')}</fieldset>`; }).join('')}</div>${ro ? '' : '<div class="end"><button type="reset" class="ghost">Cancel</button><button class="primary">Save settings</button></div>'}</form>`;
   },
   'QR codes': () => head('QR Codes', 'Codes for tables and pickup points', action('Print sheet', () => print(), 'ghost') + action('+ Generate QR', () => simple('New QR code', '/qr', null, [['label', 'Label, e.g. Table 1', 'text']]), 'primary'))
     + `<div class="qrgrid">${data.qr.map(c => { const img = `/api/admin/qr/${encodeURIComponent(c.code)}/image`; return `<article class="card2 ${c.active ? '' : 'off'}"><div class="between"><h3>${esc(c.label)}</h3><span class="soldout">${c.active ? 'Active' : 'Off'}</span></div>
@@ -152,6 +157,12 @@ document.addEventListener('submit', e => {
   if (e.target.id !== 'settings') return;
   e.preventDefault();
   const f = new FormData(e.target), body = Object.fromEntries(f);
+  body.print_config = {};
+  for (const k of ['receipt', 'kitchen']) {
+    body.print_config[k] = { enabled: f.has(k + '_enabled'), type: f.get(k + '_type'), address: f.get(k + '_address'), width: Number(f.get(k + '_width')) };
+    for (const x of ['enabled', 'type', 'address', 'width']) delete body[`${k}_${x}`];
+  }
+  body.vat_rate = Number(body.vat_rate) || 0;
   body.order_types = f.getAll('order_types'); body.enforce_hours = f.has('enforce_hours'); body.prep_minutes = body.prep_minutes ? Number(body.prep_minutes) : null;
   run(async () => { await api('/shop', 'PATCH', body); await refresh(); alert('Settings saved'); });
 });

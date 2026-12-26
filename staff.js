@@ -51,7 +51,7 @@ function card(o) {
   return `<article class="qc"><div class="between"><h3>${esc(o.queueNumber)}</h3><span class="ago">${mins(o)}m ago ${late ? '<em class="late">● OVERDUE</em>' : ''}</span></div>
     <p>${who(o)} · ${o.paid ? 'Paid' : 'Unpaid'}</p>
     <ul>${o.items.map(i => `<li><div class="between"><b>${i.quantity}x ${esc(i.name)}</b><b>₱${Number(i.lineTotal).toFixed(2)}</b></div><small>${esc(i.options.join(' · '))}</small>${i.note ? `<mark>“${esc(i.note)}”</mark>` : ''}</li>`).join('')}</ul>
-    <div class="actions">${main}${o.status === 'awaiting_confirmation' ? btn('rejected', 'Reject', 'act plain') : ''}</div>${next && o.status !== 'awaiting_confirmation' && user.role !== 'staff' ? btn('cancelled', 'Cancel order', 'link') : ''}</article>`;
+    <div class="reprint"><button class="tl" data-act="print" data-id="${o.id}" data-v="receipt">Print receipt</button><button class="tl" data-act="print" data-id="${o.id}" data-v="kitchen">Print ticket</button></div><div class="actions">${main}${o.status === 'awaiting_confirmation' ? btn('rejected', 'Reject', 'act plain') : ''}</div>${next && o.status !== 'awaiting_confirmation' && user.role !== 'staff' ? btn('cancelled', 'Cancel order', 'link') : ''}</article>`;
 }
 function board() {
   const column = (title, list, ready) => `<section class="${ready ? 'rd' : 'pr'}"><h4>${title} <small>${list.length} orders</small></h4><div>${list.map(o =>
@@ -83,6 +83,7 @@ async function loadMessages() {
 }
 
 const acts = {
+  async print(b) { await api(`/api/staff/orders/${b.dataset.id}/print`, 'POST', { kind: b.dataset.v }); },
   view(b) { view = b.dataset.v; render(); },
   async tv(b) {
     const on = document.body.classList.toggle('tv');
