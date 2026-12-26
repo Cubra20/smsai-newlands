@@ -6,13 +6,12 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="ui.css">
 </head>
-<body data-page="manage">
+<body data-page="admin" class="ui ui-admin">
 <main id="manage">
-  <div class="mwrap">
-    <p class="eyebrow gold">Managers and admins</p><h2>Admin</h2>
-    <p><a href="manage.html">Orders and sign in</a></p>
-    <div class="mtabs" id="tabs"></div>
+  <aside><b>☕ Newland’s<small>Admin Portal</small></b><nav id="tabs"></nav><a href="manage.html">Live order queue</a><div class="mecard"><span id="me"></span><button id="out">Sign out</button></div></aside>
+  <div class="admin-main"><div class="topline"><b id="branch">Newland’s Café</b><span id="today"></span></div>
     <div id="view" class="wrap"><p>Loading…</p></div>
   </div>
 </main>

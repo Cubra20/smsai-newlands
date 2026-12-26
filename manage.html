@@ -7,8 +7,9 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="ui.css">
 </head>
-<body data-page="manage">
+<body data-page="manage" class="ui ui-queue">
 <section id="gate" hidden>
   <form id="gform" class="gatecard">
     <p class="eyebrow gold">Newland’s Café</p><h2>Staff only</h2>
@@ -20,19 +21,12 @@
 </section>
 <main id="manage" hidden>
   <div class="mwrap">
-    <p class="eyebrow gold" id="who"></p><h2>Orders and stock</h2>
-    <p><button class="ghost" data-act="sound" id="sound">Turn sound on</button> <button class="ghost" data-act="logout">Sign out</button> <a class="pill dark" href="pos.html">+ Walk-in order (POS)</a> <a href="admin.html">Admin</a></p>
+    <header class="qbar"><b>☕ Newland’s Café · Active Orders</b><span id="who"></span><span class="sp"></span><b id="clock"></b><span id="conn">● Connecting</span>
+      <button class="ghost" data-act="tv">TV mode</button><button class="ghost" data-act="sound" id="sound">Alert sound</button>
+      <a class="ghost" href="pos.html">Walk-in order</a><a class="ghost" href="admin.html">Admin</a><button class="ghost" data-act="logout">Sign out</button></header>
     <p class="err" id="net" role="status"></p>
-    <div class="mstats" id="stats"></div>
-    <div class="mtabs" id="mtabs">
-      <button data-act="tab" data-v="orders" class="on">Orders</button>
-      <button data-act="tab" data-v="stock">Stock</button>
-      <button data-act="tab" data-v="msgs">Messages</button>
-    </div>
-    <section class="panel" id="tab-orders">
-      <label for="find">Find by queue number or name</label><input id="find" type="search">
-      <div id="orders" class="board"></div>
-    </section>
+    <div class="mtabs" id="mtabs"><button data-act="tab" data-v="orders" class="on">Queue</button><button data-act="tab" data-v="stock">Stock</button><button data-act="tab" data-v="msgs">Messages</button></div>
+    <section class="panel" id="tab-orders"><div class="chips" id="chips"></div><input id="find" type="search" placeholder="Find by queue number or name" aria-label="Find order"><div id="orders" class="board"></div></section>
     <section class="panel" id="tab-stock" hidden><div class="wrap"><table><thead><tr><th>Item</th><th>Category</th><th>Status</th><th></th></tr></thead><tbody id="inv"></tbody></table></div></section>
     <section class="panel" id="tab-msgs" hidden><div id="msgs"></div></section>
   </div>
