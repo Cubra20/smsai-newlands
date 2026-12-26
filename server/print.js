@@ -36,6 +36,7 @@ function render(kind, shop, o, items, site) {
   t.line(`PAYMENT: ${o.paid_at ? o.payment_method.toUpperCase() + ' - PAID' : 'PAY AT COUNTER - UNPAID'}`); t.rule();
   for (const i of items) { t.row(`${i.quantity} ${i.name}`, php(i.line_total)); if (i.options.length) t.line(`  [${i.options.join(', ')}]`); }
   t.rule(); if (Number(shop.vat_rate) > 0) t.row(`VAT INCLUDED (${Number(shop.vat_rate)}%)`, php(o.total * shop.vat_rate / (100 + Number(shop.vat_rate))));
+  if (Number(o.discount) > 0) t.row('DISCOUNT', '-' + php(o.discount));
   t.row('TOTAL AMOUNT', php(o.total), { bold: true }); t.rule();
   t.qr(`${site}/track.html#${tokenFor(o.id)}`); t.line('Scan to track your order', c); t.line('THANK YOU!', c); t.line('This is not an official receipt', c);
   return t.end();
@@ -55,7 +56,7 @@ async function claim(site) {
     const o = j.order_id && (await pool.query('select * from orders where id=$1', [j.order_id])).rows[0];
     const items = o ? (await pool.query(`select i.name,i.quantity,i.note,i.line_total,array(select name from order_item_modifiers m where m.order_item_id=i.id) options from order_items i where order_id=$1 order by i.id`, [o.id])).rows : [];
     const { type, address } = shop.print_config[j.kind];
-    out.push({ id: j.id, type, address, data: render(j.kind, shop, o, items, site).toString('base64') });
+    out.push({ id: j.id, type, address, data: Buffer.concat([render(j.kind, shop, o, items, site), j.drawer ? cmd(0x1b, 0x70, 0, 25, 250) : cmd()]).toString('base64') });
   }
   return out;
 }

@@ -41,6 +41,11 @@ const supabase = (url, o = {}) => {
   return fetch(process.env.SUPABASE_URL + url, { ...o, headers: { ...o.headers, apikey: process.env.SUPABASE_SECRET_KEY }, signal: AbortSignal.timeout(15000) });
 };
 
+// Only signed-in staff may add an open-price item or a discount.
+const StaffItems = z.array(z.union([Order.shape.items.element,
+  z.object({ custom: z.object({ name: text(40), price: money }).strict(), quantity: z.number().int().min(1).max(20), note: z.string().max(100).default('') }).strict()])).min(1).max(30);
+const Discount = z.object({ amount: money.positive(), reason: text(80) }).strict().nullable().default(null);
+
 module.exports = function createApp({ login = supabaseLogin, supa = supabase } = {}) {
   const app = express();
   // Live staff updates. Held in memory, so run one server instance; screens also poll as a fallback.
@@ -73,7 +78,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   app.get('/api/shops/:shop/menu', async (req, res) => {
     const shop = id.parse(req.params.shop);
-    const info = (await pool.query(`select name,currency,order_types "orderTypes",pickup_note "pickupNote",prep_minutes "prepMinutes" from shops where id=$1`, [shop])).rows[0];
+    const info = (await pool.query(`select name,currency,order_types "orderTypes",pickup_note "pickupNote",prep_minutes "prepMinutes",vat_rate "vatRate",address,promo_title "promoTitle",promo_text "promoText" from shops where id=$1`, [shop])).rows[0];
     if (!info) throw fail(404, 'Shop not found');
     const { rows } = await pool.query(`select p.id,c.name category,p.name,p.description,p.price,p.image_path,(p.available and p.stock>0) available,
       (select coalesce(json_agg(json_build_object('id',g.id,'name',g.name,'min',g.min_select,'max',g.max_select,'options',
@@ -129,9 +134,10 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
   });
 
   app.post('/api/staff/pos', auth(), async (req, res) => {
-    const { payment, ...order } = req.body;
-    const out = await createOrder(req.user.shop_id, z.string().uuid().parse(req.get('Idempotency-Key')), Order.parse(order),
-      { userId: req.user.id, payment: z.enum(['cash', 'gcash', 'card']).parse(payment) });
+    const { payment, discount, items, ...rest } = req.body;
+    const order = { ...Order.omit({ items: true }).parse(rest), items: StaffItems.parse(items) };
+    const out = await createOrder(req.user.shop_id, z.string().uuid().parse(req.get('Idempotency-Key')), order,
+      { userId: req.user.id, payment: z.enum(['cash', 'gcash', 'card', 'qrpay']).parse(payment), discount: Discount.parse(discount) });
     if (!out.duplicate) changed(req.user.shop_id);
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     res.status(201).json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
@@ -139,14 +145,14 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   const orderId = req => z.string().uuid().parse(req.params.id);
   app.post('/api/staff/orders/:id/edit', auth(), async (req, res) => {
-    const b = z.object({ revision: z.number().int(), items: Order.shape.items }).strict().parse(req.body);
+    const b = z.object({ revision: z.number().int(), items: StaffItems }).strict().parse(req.body);
     const out = await editOrder(req.user, orderId(req), b.revision, b.items);
     changed(req.user.shop_id);
     res.json(out);
   });
   app.post('/api/staff/orders/:id/pay', auth(), async (req, res) => {
-    const b = z.object({ revision: z.number().int(), payment: z.enum(['cash', 'gcash', 'card']), cash: z.number().min(0).max(1000000).default(0) }).strict().parse(req.body);
-    const out = await payOrder(req.user, orderId(req), b.revision, b.payment, b.cash);
+    const b = z.object({ revision: z.number().int(), payment: z.enum(['cash', 'gcash', 'card', 'qrpay']), discount: Discount, cash: z.number().min(0).max(1000000).default(0) }).strict().parse(req.body);
+    const out = await payOrder(req.user, orderId(req), b.revision, b.payment, b.cash, b.discount);
     changed(req.user.shop_id);
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     res.json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
@@ -169,6 +175,14 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     if (!(await require('./print').queuePrint(pool, req.user.shop_id, oid, [kind])).rowCount) throw fail(409, 'That printer is switched off in Settings');
     res.json({ ok: true });
   });
+  // Tracking QR for the customer screen while a site order is being paid.
+  app.get('/api/staff/orders/:id/qr', auth(), async (req, res) => {
+    const oid = z.string().uuid().parse(req.params.id);
+    if (!(await pool.query('select 1 from orders where id=$1 and shop_id=$2', [oid, req.user.shop_id])).rowCount) throw fail(404, 'Order not found');
+    const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+    res.json({ qrSvg: await require('qrcode').toString(`${site}/track.html#${tokenFor(oid)}`, { type: 'svg', margin: 1 }) });
+  });
+
   app.get('/api/staff/print-status', auth(), async (req, res) => res.json((await pool.query(`select count(*)::int stuck,max(error) error from print_jobs where shop_id=$1
     and created_at>now()-interval '10 minutes' and (status='failed' or (status='pending' and created_at<now()-interval '20 seconds'))`, [req.user.shop_id])).rows[0]));
 

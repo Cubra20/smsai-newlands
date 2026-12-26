@@ -6,10 +6,18 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="ui.css">
 </head>
-<body data-page="pos">
+<body data-page="pos" class="ui ui-pos">
+<header class="pbar">
+  <div><b>☕ <span id="shopname">Newland’s Café</span> · POS</b><small>Counter</small></div>
+  <input id="q" type="search" placeholder="Search products or queue #" aria-label="Search products or queue number">
+  <span id="printer">● Ready</span><span id="cashier"></span><span id="time"></span>
+  <button id="lock">Lock</button>
+  <details><summary>Menu</summary><nav><a href="manage.html">Order board</a><a href="admin.html">Admin</a><button id="screenbtn">Customer screen</button></nav></details>
+</header>
 <main>
-  <div class="shophead"><h1>Counter</h1><p><a class="ghost" href="manage.html">Order board</a> <button class="ghost" id="screenbtn">Customer screen</button></p><input id="q" type="search" placeholder="Search the menu" aria-label="Search the menu"><div class="cats" id="tabs"></div></div>
+  <div class="cats" id="tabs"></div>
   <div id="queue" aria-live="polite"></div>
   <div id="items"></div>
 </main>
