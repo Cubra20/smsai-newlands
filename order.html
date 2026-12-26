@@ -7,17 +7,30 @@
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="order.css">
 </head>
-<body data-page="order" class="ui ui-menu">
-<main>
-  <div class="shophead"><div class="topline"><div><b id="branch">☕ Newland’s Café</b><small>Online ordering</small></div><b id="table"></b></div><input id="q" type="search" placeholder="Search the menu" aria-label="Search the menu"><div class="cats" id="tabs"></div></div>
-  <div id="items"></div>
+<body data-page="order" class="ui ui-menu o2">
+<header class="ohdr">
+  <a class="ologo" href="index.html"><img src="images/logo.png.png" alt="" onerror="this.remove()"><span>NEWLANDS<small>Coffee shop</small></span></a>
+  <span class="tpill">● <b id="table"></b> <span id="branch">Newland’s Café</span></span>
+  <div class="hseg" id="hseg" role="group" aria-label="Order type"></div>
+  <input id="q" type="search" placeholder="Search coffee, drinks, or food…" aria-label="Search the menu">
+  <div class="hact"><button id="callbtn" hidden>🛎 Call Staff</button><button id="histbtn">Order History</button><button class="cartbtn" data-act="drawer">🛒 Cart <b id="count">0</b></button></div>
+</header>
+<main class="olayout">
+  <section>
+    <p class="kick">Explore our menu</p><h1>Crafted Drinks &amp; Fresh Bites</h1><p class="sub">Select items to add to your order.</p>
+    <div class="cats" id="tabs"></div>
+    <div id="items"></div>
+  </section>
+  <aside id="side" aria-label="Your order"></aside>
 </main>
-<b id="count" hidden>0</b>
-<button id="bar" class="pill dark" data-act="drawer" hidden>View my order</button>
+<div id="bar" hidden></div>
+<dialog id="hist"><form method="dialog"><h3>Order history</h3><div id="histlist"></div><div class="acts"><button class="pill dark">Close</button></div></form></dialog>
 <dialog id="dlg"><form method="dialog"><h3 id="dt"></h3><div id="db"></div>
   <div class="acts"><button value="x" class="ghost">Cancel</button><button value="ok" class="pill dark">Add to order</button></div></form></dialog>
 <script src="toast.js"></script>
 <script src="shop.js"></script>
+<script src="order.js"></script>
 </body>
 </html>

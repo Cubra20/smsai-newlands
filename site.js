@@ -4,7 +4,7 @@
   const page = document.body.dataset.page;
   const nav = [['home', 'index.html', 'Home'], ['menu', 'menu.html', 'Menu'], ['story', 'story.html', 'About Us'], ['locations', 'locations.html', 'Locations'], ['events', 'events.html', 'Events'], ['contact', 'contact.html', 'Contact']];
   document.body.insertAdjacentHTML('afterbegin', `<div class="top"><span>📍 Silang, Cavite, Philippines</span>${SITE.phone ? `<span>📞 ${esc(SITE.phone)}</span>` : ''}<span>✉ ${esc(SITE.email)}</span><span class="sp">${SITE.social.map(s => `<a href="${esc(s.url)}" rel="noopener" target="_blank">${esc(s.name)}</a>`).join(' ')}</span></div>
-    <header class="hdr"><a class="logo" href="index.html"><img src="images/logo.png.png" alt=""><span>NEWLANDS<small>Coffee shop</small></span></a>
+    <header class="hdr"><a class="logo" href="index.html"><img src="images/logo.png.png" alt="" onerror="this.remove()"><span>NEWLANDS<small>Coffee shop</small></span></a>
     <button class="burger" aria-label="Menu" aria-expanded="false">☰</button><nav>${nav.map(([k, h, t]) => `<a href="${h}" ${k === page ? 'class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
     ${page === 'menu' ? '<button class="btn" data-act="drawer">My Order <b id="count">0</b></button>' : '<a class="btn" href="order.html">Order Online →</a>'}</header>`);
   $('.burger').onclick = e => e.target.setAttribute('aria-expanded', $('.hdr').classList.toggle('open'));

@@ -72,7 +72,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   });
   app.use(express.json({ limit: '20kb' }));
   // The public website never exposes staff routes, and the staff app takes no public orders.
-  const STAFF_API = /^\/api\/(staff|admin|print)(\/|$)/i, PUBLIC_API = /^\/api\/(track|messages|subscribe)(\/|$)|^\/api\/shops\/[^/]+\/orders/i;
+  const STAFF_API = /^\/api\/(staff|admin|print)(\/|$)/i, PUBLIC_API = /^\/api\/(track|messages|subscribe)(\/|$)|^\/api\/shops\/[^/]+\/(orders|calls)/i;
   app.use((req, res, next) => next((mode === 'web' && STAFF_API.test(req.path)) || (mode === 'staff' && PUBLIC_API.test(req.path)) ? fail(404, 'Not found') : undefined));
   const limit = (max, minutes, more) => rateLimit({ windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please wait a moment.' }, ...more });
   // CSRF defence in addition to the SameSite cookie.
@@ -107,6 +107,22 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
     const r = (await pool.query('select label from shop_qr_codes where shop_id=$1 and code=$2 and active', [id.parse(req.params.shop), req.params.code])).rows[0];
     if (!r) throw fail(404, 'Unknown code');
     res.json(r);
+  });
+
+  // "Call staff" works only with a real table code.
+  app.post('/api/shops/:shop/calls', limit(30, 10), async (req, res) => {
+    const shop = id.parse(req.params.shop), qr = z.string().max(40).parse(req.body.qr);
+    const point = (await pool.query('select label from shop_qr_codes where shop_id=$1 and code=$2 and active', [shop, qr])).rows[0];
+    if (!point) throw fail(404, 'Scan the QR code on your table first');
+    await pool.query('insert into staff_calls(shop_id,label) values($1,$2) on conflict do nothing', [shop, point.label]);
+    changed(shop);
+    res.status(201).json({ ok: true });
+  });
+  app.get('/api/staff/calls', auth(), async (req, res) => res.json((await pool.query("select id,label from staff_calls where shop_id=$1 and not done and created_at>now()-interval '2 hours' order by id", [req.user.shop_id])).rows));
+  app.post('/api/staff/calls/:id/done', auth(), async (req, res) => {
+    await pool.query('update staff_calls set done=true where id=$1 and shop_id=$2', [id.parse(req.params.id), req.user.shop_id]);
+    changed(req.user.shop_id);
+    res.json({ ok: true });
   });
 
   app.post('/api/shops/:shop/orders', limit(150, 10), async (req, res) => {
@@ -284,7 +300,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'order.html', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
+  const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'order.html', 'order.js', 'order.css', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
   const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js'];
   const BOTH = ['style.css', 'app.css', 'theme.css', 'ui.css', 'toast.js', 'shop.js'];
   if (mode === 'staff') app.get(['/', '/index.html'], (req, res) => res.redirect('/manage.html'));
