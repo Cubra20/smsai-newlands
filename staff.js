@@ -33,26 +33,43 @@ async function refresh() {
     const fresh = orders.filter(o => o.status === 'awaiting_confirmation').map(o => o.id);
     if (seen && fresh.some(i => !seen.has(i))) beep();
     seen = new Set(fresh);
-    $('#net').textContent = ''; render();
-  } catch (e) { $('#net').textContent = 'Not up to date: ' + e.message; }
+    $('#net').textContent = ''; $('#conn').textContent = '● Connected'; render();
+  } catch (e) { $('#conn').textContent = '○ Offline'; $('#net').textContent = 'Not up to date: ' + e.message; }
 }
 
+let view = 'all';
+const GROUPS = { all: ['All active', 'awaiting_confirmation', 'confirmed', 'preparing', 'ready'], awaiting_confirmation: ['New', 'awaiting_confirmation'], confirmed: ['Confirmed', 'confirmed'],
+  preparing: ['Preparing', 'preparing'], ready: ['Ready', 'ready'], done: ['Done', 'completed'], closed: ['Closed', 'rejected', 'cancelled'] };
+const mins = o => Math.max(0, Math.floor((Date.now() - new Date(o.createdAt)) / 60000));
+const who = o => [o.orderType === 'dine_in' ? 'Dine-in' : 'Pickup', o.point, o.customerName].filter(Boolean).map(esc).join(' · ');
+function card(o) {
+  const btn = (status, label, cls) => `<button class="${cls}" data-act="status" data-id="${o.id}" data-v="${status}">${label}</button>`;
+  const next = NEXT[o.status];
+  const main = !next ? '' : o.status === 'confirmed' && !o.paid ? '<a class="act" href="pos.html">Take payment</a>'
+    : btn(next[0], '✓ ' + (o.status === 'ready' ? 'Mark completed' : next[1]), o.status === 'preparing' ? 'act go' : o.status === 'ready' ? 'act plain' : 'act');
+  const late = next && o.status !== 'ready' && mins(o) >= 10;
+  return `<article class="qc"><div class="between"><h3>${esc(o.queueNumber)}</h3><span class="ago">${mins(o)}m ago ${late ? '<em class="late">● OVERDUE</em>' : ''}</span></div>
+    <p>${who(o)} · ${o.paid ? 'Paid' : 'Unpaid'}</p>
+    <ul>${o.items.map(i => `<li><div class="between"><b>${i.quantity}x ${esc(i.name)}</b><b>₱${Number(i.lineTotal).toFixed(2)}</b></div><small>${esc(i.options.join(' · '))}</small>${i.note ? `<mark>“${esc(i.note)}”</mark>` : ''}</li>`).join('')}</ul>
+    <div class="actions">${main}${o.status === 'awaiting_confirmation' ? btn('rejected', 'Reject', 'act plain') : ''}</div>${next && o.status !== 'awaiting_confirmation' && user.role !== 'staff' ? btn('cancelled', 'Cancel order', 'link') : ''}</article>`;
+}
+function board() {
+  const column = (title, list, ready) => `<section class="${ready ? 'rd' : 'pr'}"><h4>${title} <small>${list.length} orders</small></h4><div>${list.map(o =>
+    `<article><h3>${esc(o.queueNumber)}</h3>${ready ? '<b>✓ Please proceed to the counter</b>' : ''}<p>${who(o)}</p><small>${esc(o.items.map(i => i.quantity + 'x ' + i.name).join(', '))}</small></article>`).join('')}</div></section>`;
+  return column('PREPARING', orders.filter(o => o.status === 'preparing' || (o.status === 'confirmed' && o.paid)), false) + column('READY FOR PICKUP', orders.filter(o => o.status === 'ready'), true);
+}
 function render() {
-  const n = s => orders.filter(o => o.status === s).length;
-  $('#stats').innerHTML = ['awaiting_confirmation', 'confirmed', 'preparing', 'ready'].map(s => `<div><b>${n(s)}</b> ${LABEL[s]}</div>`).join('');
-  const q = $('#find').value.trim().toLowerCase();
-  const btn = (o, status, label, cls = 'ghost') => `<button class="${cls}" data-act="status" data-id="${o.id}" data-v="${status}">${label}</button>`;
-  const card = o => `<article class="ticket s-${o.status}">
-    <header><h3>${esc(o.queueNumber)}</h3><span class="tag">${o.source === 'counter' ? 'Walk-in' : 'QR'}</span><span class="tag st">${LABEL[o.status]}</span></header>
-    <p>${[o.customerName, o.orderType === 'dine_in' ? 'Dine in' : 'Pickup', o.point, new Date(o.createdAt).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' })].filter(Boolean).map(esc).join(' · ')}</p>
-    <ul>${o.items.map(i => `<li><b>${i.quantity} × ${esc(i.name)}</b><br>${i.options.map(x => `<span class="chip">${esc(x)}</span>`).join('')}${i.note ? `<em>Note: ${esc(i.note)}</em>` : ''}</li>`).join('')}</ul>
-    <p>Total <b>₱${Number(o.total)}</b> · ${o.paid ? 'paid ' + esc(o.payment) : '<b>UNPAID</b>'}</p>
-    <footer>${o.status === 'awaiting_confirmation' ? btn(o, 'rejected', 'Reject') : ''}${NEXT[o.status] && user.role !== 'staff' ? btn(o, 'cancelled', 'Cancel') : ''}${o.status === 'confirmed' && !o.paid ? '<a class="pill dark" href="pos.html">Take payment</a>' : NEXT[o.status] ? btn(o, ...NEXT[o.status], 'pill dark') : ''}</footer></article>`;
-  $('#orders').innerHTML = [['New QR orders', ['awaiting_confirmation']], ['Now', ['confirmed', 'preparing']], ['Ready / Done', ['ready', 'completed']]].map(([title, states]) => {
-    const list = orders.filter(o => states.includes(o.status) && (!q || `${o.queueNumber} ${o.customerName || ''}`.toLowerCase().includes(q)));
-    if (title.startsWith('Ready')) list.sort((a, b) => (a.status !== 'ready') - (b.status !== 'ready'));
-    return `<section class="col"><h4>${title}<b>${list.length}</b></h4>${list.map(card).join('') || '<p>No orders.</p>'}</section>`;
-  }).join('');
+  const tv = document.body.classList.contains('tv'), q = $('#find').value.trim().toLowerCase();
+  const inView = (k, o) => GROUPS[k].slice(1).includes(o.status);
+  $('#chips').innerHTML = Object.entries(GROUPS).map(([k, [label]]) => `<button data-act="view" data-v="${k}" class="${k === view ? 'on' : ''}">${label}${['done', 'closed'].includes(k) ? '' : ` (${orders.filter(o => inView(k, o)).length})`}</button>`).join('');
+  $('#orders').className = tv ? 'status' : view === 'all' ? 'board' : 'cards';
+  if (tv) { $('#clock').textContent = new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }); $('#orders').innerHTML = board(); return; }
+  const shown = orders.filter(o => !q || `${o.queueNumber} ${o.customerName || ''}`.toLowerCase().includes(q));
+  $('#orders').innerHTML = view === 'all'
+    ? [['New', ['awaiting_confirmation', 'confirmed']], ['Preparing', ['preparing']], ['Ready for pickup', ['ready']]].map(([title, states], n) => {
+      const list = shown.filter(o => states.includes(o.status));
+      return `<section class="col c${n}"><h4>${title} (${list.length})</h4>${list.map(card).join('') || '<p>No orders.</p>'}</section>`; }).join('')
+    : shown.filter(o => inView(view, o)).map(card).join('') || '<p>No orders.</p>';
 }
 
 async function loadStock() {
@@ -66,6 +83,14 @@ async function loadMessages() {
 }
 
 const acts = {
+  view(b) { view = b.dataset.v; render(); },
+  async tv(b) {
+    const on = document.body.classList.toggle('tv');
+    b.textContent = on ? 'Exit TV mode' : 'TV mode';
+    render();
+    if (on) await document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) await document.exitFullscreen();
+  },
   async status(b) {
     const status = b.dataset.v;
     let reason = null;
@@ -86,7 +111,7 @@ const acts = {
     await loadStock();
   },
   async avail(b) { await api('/api/admin/products/' + b.dataset.id, 'PATCH', { available: b.dataset.v === 'true' }); await loadStock(); },
-  sound() { audio = new AudioContext(); beep(); $('#sound').textContent = 'Sound is on'; },
+  sound() { audio = new AudioContext(); beep(); $('#sound').textContent = 'Sound on'; },
   async logout() { await api('/api/staff/logout', 'POST', {}); signedOut(); }
 };
 document.addEventListener('click', async e => {

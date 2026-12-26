@@ -6,10 +6,11 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="ui.css">
 </head>
-<body>
+<body class="ui ui-track">
 <main style="max-width:480px;margin:auto;padding:1.5rem">
-  <p class="eyebrow">Newland’s Café</p>
+  <div class="topline"><div><b id="shopname">☕ Newland’s Café</b><br><span id="conn">● Connecting</span></div><button class="icon" id="mute" aria-label="Turn alert sound off">🔊</button></div>
   <div id="view" aria-live="polite"><p>Loading your order…</p></div>
   <form id="rate" class="card2" hidden>
     <h2>How was it?</h2>
@@ -19,9 +20,10 @@
     <p><button class="pill dark wide">Send feedback</button></p>
     <p id="ratemsg" role="status"></p>
   </form>
-  <p><button class="pill dark" id="alertme" hidden>Alert me when it’s ready</button></p>
+  <p><button class="pill dark" id="alertme" hidden>Enable order notifications</button></p>
   <p id="hint" role="status"></p>
   <p id="net" role="status"></p>
+  <p><button class="copy" id="copy" type="button">Copy tracking link</button></p>
   <p><small>Keep this page’s link to check your order again.</small></p>
   <p><a href="order.html">Order again</a></p>
 </main>
@@ -31,10 +33,15 @@ const STEPS = { awaiting_confirmation: 'Awaiting staff confirmation', confirmed:
 const view = document.getElementById('view'), net = document.getElementById('net');
 let last, timer, audio, was;
 const button = document.getElementById('alertme'), hint = document.getElementById('hint');
+let muted = false;
+document.getElementById('mute').addEventListener('click', e => {
+  muted = !muted; audio ||= new AudioContext(); e.target.textContent = muted ? '🔇' : '🔊';
+  e.target.setAttribute('aria-label', `Turn alert sound ${muted ? 'on' : 'off'}`);
+});
 function ring() {
   document.title = 'READY! · Newland’s Café';
   navigator.vibrate?.([300, 150, 300]);
-  if (audio) [0, .4, .8].forEach(t => { const o = audio.createOscillator(); o.frequency.value = 880; o.connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .25); });
+  if (audio && !muted) [0, .4, .8].forEach(t => { const o = audio.createOscillator(); o.frequency.value = 880; o.connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .25); });
 }
 button.addEventListener('click', async () => {
   button.disabled = true;
@@ -64,6 +71,7 @@ async function check() {
       const o = await r.json(), now = JSON.stringify(o), stopped = ['rejected', 'cancelled'].includes(o.status);
       again = !stopped && o.status !== 'completed';
       net.textContent = '';
+      document.getElementById('conn').textContent = '● Live connection';
       if (o.status === 'ready' && was !== 'ready') ring();
       was = o.status;
       const form = document.getElementById('rate'), appear = o.status === 'completed' && !o.rated;
@@ -72,15 +80,18 @@ async function check() {
       if (now !== last) {
         last = now;
         const at = Object.keys(STEPS).indexOf(o.status);
-        view.innerHTML = `<h1 style="font-size:5rem">${esc(o.queueNumber)}</h1><p>${o.orderType === 'dine_in' ? 'Dine in' : 'Pickup'}${o.point ? ' · ' + esc(o.point) : ''}</p>`
-          + (stopped ? `<h2>Order ${o.status}</h2><p>${esc(o.reason || 'Please ask at the counter.')}</p>`
-            : (o.status === 'ready' ? `<h2 role="alert">READY FOR PICKUP</h2><p>${esc(o.pickupNote)}</p>` : '')
-              + '<ol>' + Object.values(STEPS).map((s, i) => `<li ${i === at ? 'aria-current="step"><b>' + s + '</b>' : '>' + s}</li>`).join('') + '</ol>')
-          + o.items.map(i => `<div class="line"><div>${i.quantity} × ${esc(i.name)}<small>${esc([...i.options, i.note].filter(Boolean).join(', '))}</small></div><span>₱${Number(i.lineTotal)}</span></div>`).join('')
-          + `<div class="total"><span>Total</span><span>₱${Number(o.total)}</span></div>`;
+        document.getElementById('shopname').textContent = '☕ ' + o.shopName;
+        const time = k => o.times?.[k] ? new Date(o.times[k]).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' }) : '';
+        const names = { ...STEPS, awaiting_confirmation: 'Order received' };
+        view.innerHTML = `<div class="qbox"><small>Your queue number</small><h1>${esc(o.queueNumber)}</h1><p>${[o.orderType === 'dine_in' ? 'Dine-in' : 'Pickup', o.point, o.paid ? 'Paid' : 'Unpaid'].filter(Boolean).map(esc).join(' · ')}</p></div>`
+          + (stopped ? `<div class="banner bad"><b>Order ${o.status}</b><br>${esc(o.reason || 'Please ask at the counter.')}</div>`
+            : (o.status === 'ready' ? `<div class="banner" role="alert"><b>✓ READY FOR PICKUP</b><br>${esc(o.pickupNote)}</div>` : '')
+              + '<ol class="steps">' + Object.entries(names).map(([k, s], i) => `<li class="${i < at || o.status === 'completed' ? 'done' : i === at ? 'now' : ''}" ${i === at ? 'aria-current="step"' : ''}><span>${s}</span><time>${time(k)}</time></li>`).join('') + '</ol>')
+          + '<div class="summary"><h5>Order summary</h5>' + o.items.map(i => `<div class="line"><div>${i.quantity} × ${esc(i.name)}<small>${esc([...i.options, i.note].filter(Boolean).join(', '))}</small></div><span>₱${Number(i.lineTotal)}</span></div>`).join('')
+          + `<div class="total"><span>${o.paid ? 'Total (paid)' : 'Total (pay at counter)'}</span><span>₱${Number(o.total).toFixed(2)}</span></div></div>`;
       }
     }
-  } catch { net.textContent = 'Connection lost. Retrying…'; }
+  } catch { net.textContent = 'Connection lost. Retrying…'; document.getElementById('conn').textContent = '○ Reconnecting'; }
   if (again) timer = setTimeout(check, 5000);
 }
 for (const box of document.querySelectorAll('.stars'))
@@ -93,6 +104,10 @@ document.getElementById('rate').addEventListener('submit', async e => {
     body: JSON.stringify({ rating, shopRating: Number(f.shopRating.value) || null, comment: document.getElementById('comment').value }) }).catch(() => null);
   if (r?.ok) f.innerHTML = '<h2>Thank you!</h2><p>Your feedback helps our student baristas.</p>';
   else msg.textContent = 'Could not send. Please try again.';
+});
+document.getElementById('copy').addEventListener('click', async e => {
+  try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copied'; }
+  catch { e.target.textContent = 'Copy it from the address bar'; }
 });
 addEventListener('hashchange', check);
 check();

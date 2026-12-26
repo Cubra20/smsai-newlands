@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-let data, over, tab = 'Dashboard', submit, buttons = [];
+let cat = '', find = '', data, over, tab = 'Dashboard', submit, buttons = [];
 
 async function api(url, method = 'GET', body) {
   const file = body instanceof Blob;
@@ -59,34 +59,71 @@ const categoryForm = c => simple('Category', '/categories', c, [['name', 'Name',
 const groupForm = g => simple('Choice group', '/modifier_groups', g, [['name', 'Name', 'text', g?.name], ['min_select', 'Minimum picks', 'number', g?.min_select ?? 0], ['max_select', 'Maximum picks', 'number', g?.max_select ?? 1]]);
 const optionForm = o => simple('Option', '/modifier_options', o, [['group_id', 'Group', 'select', o?.group_id, data.groups.map(g => [g.id, g.name])], ['name', 'Name', 'text', o?.name], ['price', 'Extra price (₱)', 'number', Number(o?.price ?? 0)], ['available', 'Available', 'select', o?.available ?? true, yes]]);
 
+const money = n => '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+const orderTable = list => table(['Queue', 'Customer', 'Type', 'Items', 'Total', 'Status'], list.map(o => [esc(o.queue_number), esc(o.customer_name || 'Guest'),
+  esc(o.order_type === 'dine_in' ? 'Dine-in' + (o.point_label ? ` (${o.point_label})` : '') : 'Pickup'), esc(o.items), money(o.total), `<span class="pillst ${o.status}">${o.status.replaceAll('_', ' ')}</span>`]));
+const head = (title, note, actions = '') => `<div class="head"><div><h2>${title}</h2><p>${note}</p></div><div>${actions}</div></div>`;
+const action = (label, fn, cls) => btn(label, fn).replace('class="ghost"', `class="${cls}"`);
+const patch = (path, body) => run(async () => { await api(path, 'PATCH', body); await refresh(); });
+function filterRows() {
+  for (const r of document.querySelectorAll('#view tbody tr')) {
+    const box = r.querySelector('[data-cat]');
+    r.hidden = !!box && ((cat && box.dataset.cat !== cat) || !r.textContent.toLowerCase().includes(find));
+  }
+  for (const b of document.querySelectorAll('[data-chip]')) b.classList.toggle('on', b.dataset.chip === cat);
+}
 const views = {
   Dashboard: () => {
-    const { stats, rating, hours, top, recent, reviews } = over, max = Math.max(1, ...hours.map(h => h.n));
-    const tile = (label, v) => `<div class="card2"><small>${label}</small><h2>${v}</h2></div>`;
-    return `<div class="tiles">${tile('Orders today', stats.orders)}${tile('Sales today', '₱' + Number(stats.sales).toLocaleString('en-PH'))}${tile('Active now', stats.active)}${tile('Order rating', rating.food ? rating.food + ' ★' : 'None yet')}${tile('Shop rating', rating.shop ? rating.shop + ' ★' : 'None yet')}</div>
-      <div class="duo"><div class="card2"><h3>Orders by hour today</h3><div class="bars">${hours.map(h => `<div><b>${h.n}</b><i style="height:${h.n / max * 120}px"></i><small>${h.h}:00</small></div>`).join('') || '<p>No orders yet.</p>'}</div></div>
-      <div class="card2"><h3>Top sellers</h3>${table(['Item', 'Sold'], top.map(t => [esc(t.name), t.n]))}</div></div>
-      <div class="card2"><h3>Recent orders</h3>${table(['Queue', 'From', 'Status', 'Total'], recent.map(o => [esc(o.queue_number), o.source === 'counter' ? 'Walk-in' : 'QR', o.status.replaceAll('_', ' '), '₱' + Number(o.total)]))}</div>
-      <div class="card2"><h3>Customer feedback</h3>${table(['Queue', 'Order', 'Shop', 'Comment'], reviews.map(r => [esc(r.queue_number), r.rating + ' ★', r.shop_rating ? r.shop_rating + ' ★' : '', esc(r.comment)]))}</div>`;
+    const { stats, compare, hours, top, recent, reviews, rating } = over;
+    const delta = (now, before, label) => before > 0 ? `<em class="${now >= before ? 'up' : 'down'}">${now >= before ? '+' : ''}${Math.round((now - before) / before * 100)}%</em> vs ${label}` : `No data for ${label}`;
+    const tile = (label, v, note) => `<div class="card2"><small>${label}</small><h2>${v}</h2><small>${note}</small></div>`;
+    const first = Math.min(7, ...hours.map(h => h.h)), last = Math.max(19, ...hours.map(h => h.h)), max = Math.max(1, ...hours.map(h => Number(h.sales))), best = Math.max(1, ...top.map(t => t.n));
+    const bars = Array.from({ length: last - first + 1 }, (_, i) => first + i).map(h => { const v = Number(hours.find(x => x.h === h)?.sales || 0);
+      return `<div title="${money(v)}"><i style="height:${v / max * 100}%"></i><small>${(h % 12 || 12) + (h < 12 ? 'a' : 'p')}</small></div>`; }).join('');
+    return head('Dashboard', 'Today at ' + esc(data.shop.name)) + `<div class="tiles">${tile('Today’s orders', stats.orders, delta(stats.orders, compare.yesterday, 'yesterday'))}
+      ${tile('Gross sales', money(stats.sales), delta(Number(stats.sales), Number(compare.lastweek), 'last week'))}${tile('Avg order value', money(stats.done ? stats.sales / stats.done : 0), `Based on ${stats.done} completed`)}
+      ${tile('Pending orders', stats.active, `${compare.waiting} awaiting · ${compare.preparing} preparing`)}</div>
+      <div class="duo wide2"><div class="card2"><h3>Sales trend</h3><small>Completed sales by hour today</small><div class="trend">${bars}</div></div>
+      <div class="card2"><h3>Top products</h3><small>All time, completed orders</small>${top.map((t, i) => `<div class="topp"><div class="between"><span>${i + 1}. ${esc(t.name)}</span><small>${t.n} sold · ${money(t.sales)}</small></div><i><b style="width:${t.n / best * 100}%"></b></i></div>`).join('') || '<p>No sales yet.</p>'}</div></div>
+      <div class="card2"><div class="between"><h3>Recent orders</h3>${action('View all orders', () => { tab = 'Orders'; render(); }, 'ghost')}</div>${orderTable(recent)}</div>
+      <div class="card2"><h3>Customer feedback ${rating.food ? `· ${rating.food} ★ order, ${rating.shop || '–'} ★ shop` : ''}</h3>${table(['Queue', 'Rating', 'Comment'], reviews.map(r => [esc(r.queue_number), r.rating + ' ★', esc(r.comment)]))}</div>`;
   },
-  Products: () => btn('+ Add product', () => productForm()) + table(['Item', 'Price', 'Stock', 'Status', ''], data.products.map(p =>
-    [esc(p.name), '₱' + Number(p.price), p.stock, p.archived ? 'Archived' : p.available ? 'On sale' : 'Unavailable', btn('Edit', () => productForm(p))])),
+  Orders: () => head('Orders & History', 'Search past orders by date') + `<div class="range"><label>From<input id="from" type="date" value="${today()}"></label><label>To<input id="to" type="date" value="${today()}"></label>`
+    + action('Show orders', () => run(async () => { $('#history').innerHTML = orderTable(await api(`/orders?from=${$('#from').value}&to=${$('#to').value}`)); }), 'primary') + '</div><div id="history" class="card2">Pick dates, then show orders.</div>',
+  Products: () => {
+    const live = data.products.filter(p => !p.archived);
+    const chip = (id, label, n) => `<button data-chip="${id}" class="${cat === id ? 'on' : ''}">${esc(label)} (${n})</button>`;
+    return head('Menu Management', `${live.length} products`, action('Categories', () => { tab = 'Categories'; render(); }, 'ghost') + action('Choices', () => { tab = 'Choices'; render(); }, 'ghost') + action('+ Add product', () => productForm(), 'primary'))
+      + `<div class="chips">${chip('', 'All', data.products.length)}${data.categories.map(c => chip(String(c.id), c.name, data.products.filter(p => p.category_id === c.id).length)).join('')}</div>
+      <input id="psearch" type="search" placeholder="Search products" aria-label="Search products" value="${esc(find)}"><div class="card2">` + table(['Product', 'Category', 'Price', 'Availability', ''], data.products.map(p =>
+        [`<div class="prod" data-cat="${p.category_id}"><span class="thumb">${p.image_path ? `<img src="${esc(p.image_path)}" alt="">` : '☕'}</span><div><b>${esc(p.name)}</b><small>${p.archived ? 'Archived' : p.stock + ' in stock'}</small></div></div>`,
+          esc(data.categories.find(c => c.id === p.category_id)?.name), money(p.price),
+          action('', () => patch('/products/' + p.id, { available: !p.available }), `switch ${p.available ? 'on' : ''}`).replace('<button', `<button role="switch" aria-checked="${p.available}" aria-label="${esc(p.name)} on sale"`) + (p.stock ? '' : ' <span class="soldout">Out of stock</span>'),
+          btn('Edit', () => productForm(p))])) + '</div>';
+  },
   Categories: () => btn('+ Add category', () => categoryForm()) + table(['Name', 'Order', ''], data.categories.map(c => [esc(c.name) + (c.archived ? ' (archived)' : ''), c.position, btn('Edit', () => categoryForm(c))])),
   Choices: () => btn('+ Add group', () => groupForm()) + btn('+ Add option', () => optionForm()) + data.groups.map(g => `<h3>${esc(g.name)} ${btn('Edit', () => groupForm(g))}</h3>`
     + table(['Option', 'Extra', ''], data.options.filter(o => o.group_id === g.id).map(o => [esc(o.name) + (o.available ? '' : ' (off)'), '₱' + Number(o.price), btn('Edit', () => optionForm(o))]))).join(''),
   Staff: () => btn('+ Add staff', () => simple('Add staff', '/users', null, [['name', 'Name', 'text'], ['email', 'Email', 'email'], ['password', 'Temporary password (10+ characters)', 'password'], ['role', 'Role', 'select', 'staff', roles]]))
     + table(['Name', 'Email', 'Role', 'Active', ''], data.users.map(u => [esc(u.name), esc(u.email), u.role, u.active ? 'Yes' : 'No',
       btn('Edit', () => simple('Edit staff', '/users', u, [['name', 'Name', 'text', u.name], ['role', 'Role', 'select', u.role, roles], ['active', 'Can sign in', 'select', u.active, yes]]))])),
-  Shop: () => btn('Edit shop settings', () => {
-    const s = data.shop, t = (k, label) => [k, label, 'time', s[k].slice(0, 5)];
-    edit('Shop settings', [['name', 'Name', 'text', s.name], ['queue_prefix', 'Queue prefix', 'text', s.queue_prefix], ['pickup_note', 'Pickup instructions', 'text', s.pickup_note],
-      ['prep_minutes', 'Preparation minutes (optional)', 'number', s.prep_minutes], ['order_types', 'Order types', 'checks', s.order_types, [['pickup', 'Pickup'], ['dine_in', 'Dine in']]],
-      ['enforce_hours', 'Block orders outside opening hours', 'select', s.enforce_hours, yes], t('weekday_open', 'Weekdays open'), t('weekday_close', 'Weekdays close'), t('weekend_open', 'Weekend open'), t('weekend_close', 'Weekend close')],
-    body => api('/shop', 'PATCH', body));
-  }) + table(['Setting', 'Value'], Object.entries(data.shop).filter(([k]) => k !== 'id').map(([k, v]) => [k.replaceAll('_', ' '), esc(v)])),
-  'QR codes': () => btn('+ Add QR code', () => simple('New QR code', '/qr', null, [['label', 'Label, e.g. Table 1', 'text']])) + table(['Label', 'Code', ''], data.qr.map(c => [esc(c.label),
-    `<a href="/api/admin/qr/${esc(c.code)}/image" download="qr-${esc(c.label)}.svg">Download</a>`,
-    btn(c.active ? 'Turn off' : 'Turn on', () => run(async () => { await api('/qr/' + c.code, 'PATCH', { active: !c.active }); await refresh(); }))])),
+  Shop: () => {
+    const s = data.shop, ro = data.me.role === 'admin' ? '' : 'disabled';
+    const field = (k, label, type = 'text', extra = '') => `<label>${label}<input name="${k}" type="${type}" value="${esc(type === 'time' ? s[k].slice(0, 5) : s[k] ?? '')}" ${ro} ${extra}></label>`;
+    const tick = (name, v, label, on) => `<label><input type="checkbox" name="${name}" value="${v}" ${on ? 'checked' : ''} ${ro}>${label}</label>`;
+    return head('Shop Settings', ro ? 'Only an admin can change these' : 'Ordering rules and opening hours') + `<form id="settings" class="card2"><div class="cols">${field('name', 'Shop name')}${field('queue_prefix', 'Queue number prefix (resets daily)', 'text', 'maxlength="3"')}
+      <label>Currency<input value="${esc(s.currency)}" disabled></label><label>Timezone<input value="${esc(s.timezone)}" disabled></label>
+      <fieldset><legend>Order types</legend>${tick('order_types', 'dine_in', 'Dine-in', s.order_types.includes('dine_in'))}${tick('order_types', 'pickup', 'Pickup', s.order_types.includes('pickup'))}</fieldset>
+      ${field('prep_minutes', 'Preparation minutes (optional)', 'number', 'min="1" max="240"')}${field('weekday_open', 'Weekdays open', 'time')}${field('weekday_close', 'Weekdays close', 'time')}${field('weekend_open', 'Weekend open', 'time')}${field('weekend_close', 'Weekend close', 'time')}</div>
+      ${tick('enforce_hours', 'yes', 'Block orders outside opening hours', s.enforce_hours)}<label>Pickup instructions<textarea name="pickup_note" rows="3" maxlength="200" ${ro}>${esc(s.pickup_note)}</textarea></label>
+      <p class="info">SMS notifications are not set up. Customers get on-page alerts and optional browser notifications.</p>${ro ? '' : '<div class="end"><button type="reset" class="ghost">Cancel</button><button class="primary">Save settings</button></div>'}</form>`;
+  },
+  'QR codes': () => head('QR Codes', 'Codes for tables and pickup points', action('Print sheet', () => print(), 'ghost') + action('+ Generate QR', () => simple('New QR code', '/qr', null, [['label', 'Label, e.g. Table 1', 'text']]), 'primary'))
+    + `<div class="qrgrid">${data.qr.map(c => { const img = `/api/admin/qr/${encodeURIComponent(c.code)}/image`; return `<article class="card2 ${c.active ? '' : 'off'}"><div class="between"><h3>${esc(c.label)}</h3><span class="soldout">${c.active ? 'Active' : 'Off'}</span></div>
+      <img src="${img}" alt="QR code for ${esc(c.label)}"><small>${esc(data.site)}/order.html?qr=${esc(c.code)}</small>
+      <div class="between"><a href="${img}?format=png" download="qr-${esc(c.label)}.png">Download PNG</a>${action('Print', e => { const card = e.closest('article'); card.classList.add('solo'); document.body.classList.add('one'); print(); card.classList.remove('solo'); document.body.classList.remove('one'); }, 'tl')}
+      ${action(c.active ? 'Turn off' : 'Turn on', () => patch('/qr/' + c.code, { active: !c.active }), 'tl')}</div></article>`; }).join('') || '<p>No QR codes yet. Generate one for each table.</p>'}</div>`,
   Reports: () => {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
     return `<label>From<input id="from" type="date" value="${today}"></label><label>To<input id="to" type="date" value="${today}"></label>` + btn('Show report', () => run(async () => {
@@ -98,15 +135,32 @@ const views = {
   },
 };
 
+const NAV = [['Dashboard', 'Dashboard'], ['Products', 'Menu Management'], ['Orders', 'Orders & History'], ['QR codes', 'QR Codes'], ['Staff', 'Staff & Access'], ['Reports', 'Reports'], ['Shop', 'Settings']];
 function render() {
   buttons = [];
-  $('#tabs').innerHTML = Object.keys(views).filter(v => v !== 'Staff' || data.users.length).map(v => `<button data-tab="${v}" class="${v === tab ? 'on' : ''}">${v}</button>`).join('');
+  const section = ['Categories', 'Choices'].includes(tab) ? 'Products' : tab, title = NAV.find(n => n[0] === section)[1];
+  $('#tabs').innerHTML = NAV.filter(n => n[0] !== 'Staff' || data.me.role === 'admin').map(([k, label]) => `<button data-tab="${k}" class="${k === section ? 'on' : ''}">${label}</button>`).join('');
+  $('#branch').textContent = 'Admin Portal / ' + title;
+  $('#today').textContent = data.shop.name + ' · ' + new Date().toLocaleDateString('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' });
+  $('#me').textContent = `${data.me.name} · ${data.me.role}`;
   $('#view').innerHTML = views[tab]();
+  if (tab === 'Products') filterRows();
 }
 async function refresh() { [data, over] = await Promise.all([api('/data'), api('/overview')]); render(); }
+document.addEventListener('input', e => { if (e.target.id === 'psearch') { find = e.target.value.toLowerCase(); filterRows(); } });
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'settings') return;
+  e.preventDefault();
+  const f = new FormData(e.target), body = Object.fromEntries(f);
+  body.order_types = f.getAll('order_types'); body.enforce_hours = f.has('enforce_hours'); body.prep_minutes = body.prep_minutes ? Number(body.prep_minutes) : null;
+  run(async () => { await api('/shop', 'PATCH', body); await refresh(); alert('Settings saved'); });
+});
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
-  if (b?.dataset.tab) { tab = b.dataset.tab; render(); }
-  else if (b?.dataset.i) buttons[b.dataset.i]();
+  if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); }
+  else if (b.dataset.chip !== undefined) { cat = b.dataset.chip; filterRows(); }
+  else if (b.id === 'out') run(async () => { await fetch('/api/staff/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); location.href = 'manage.html'; });
+  else if (b.dataset.i) buttons[b.dataset.i](b);
 });
 refresh().catch(e => $('#view').textContent = e.message);

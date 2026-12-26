@@ -83,6 +83,12 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
     res.json({ shop: info, products: rows });
   });
 
+  app.get('/api/shops/:shop/qr/:code', async (req, res) => {
+    const r = (await pool.query('select label from shop_qr_codes where shop_id=$1 and code=$2 and active', [id.parse(req.params.shop), req.params.code])).rows[0];
+    if (!r) throw fail(404, 'Unknown code');
+    res.json(r);
+  });
+
   app.post('/api/shops/:shop/orders', limit(150, 10), async (req, res) => {
     const key = z.string().uuid().parse(req.get('Idempotency-Key'));
     const shopId = id.parse(req.params.shop);
@@ -93,8 +99,8 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   // The token travels in a header so it does not end up in server access logs.
   app.get('/api/track', limit(3000, 1), limit(30, 1, { keyGenerator: req => sha(req.get('X-Tracking-Token') || '') }), async (req, res) => {
-    const o = (await pool.query(`select queue_number "queueNumber",point_label "point",(select pickup_note from shops s where s.id=o.shop_id) "pickupNote",status,order_type "orderType",total,created_at "createdAt",
-      exists(select 1 from feedback f where f.order_id=o.id) rated, (select reason from order_status_history h where h.order_id=o.id and h.status in('rejected','cancelled') limit 1) reason, ${ITEMS}
+    const o = (await pool.query(`select queue_number "queueNumber",(select name from shops s where s.id=o.shop_id) "shopName",point_label "point",(select pickup_note from shops s where s.id=o.shop_id) "pickupNote",status,order_type "orderType",total,created_at "createdAt",
+      paid_at is not null paid, (select json_object_agg(status,at) from (select status,min(created_at) at from order_status_history h where h.order_id=o.id group by status) t) times, exists(select 1 from feedback f where f.order_id=o.id) rated, (select reason from order_status_history h where h.order_id=o.id and h.status in('rejected','cancelled') limit 1) reason, ${ITEMS}
       from orders o where token_hash=$1`, [sha(req.get('X-Tracking-Token') || '')])).rows[0];
     if (!o) throw fail(404, 'Order not found');
     res.json(o);
@@ -219,7 +225,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase } =
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'app.css', 'theme.css', 'order.html', 'pos.html', 'display.html', 'pos.js', 'staff.js', 'shop.js', 'track.html'])
+  for (const f of ['index.html', 'menu.html', 'story.html', 'contact.html', 'manage.html', 'style.css', 'sw.js', 'admin.html', 'admin.js', 'app.css', 'theme.css', 'ui.css', 'order.html', 'pos.html', 'display.html', 'pos.js', 'staff.js', 'shop.js', 'track.html'])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   app.use('/images', express.static(path.join(root, 'images')));
 

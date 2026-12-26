@@ -108,6 +108,8 @@ test('order flow', async t => {
   const over = (await admin('GET', '/overview')).body;
   assert.equal(over.reviews[0].rating, 5);
   assert.ok(over.recent.some(o => o.source === 'counter' && o.status === 'confirmed'));
+  assert.ok((await admin('GET', '/orders?from=2000-01-01&to=2100-01-01')).body.length > 0);
+  assert.equal((await admin('GET', `/qr/${code}/image?format=png`)).status, 200);
   const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
   assert.equal(report.body.days[0].completed, 1);
 });
