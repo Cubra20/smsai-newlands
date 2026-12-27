@@ -17,6 +17,7 @@
     <label>Your order</label><div class="stars" data-name="rating"></div>
     <label>Our shop</label><div class="stars" data-name="shopRating"></div>
     <label for="comment">Comments or suggestions (optional)</label><textarea id="comment" rows="3" maxlength="400"></textarea>
+    <label><input type="checkbox" id="pub"> The café may show my comment and first name on its website</label>
     <p><button class="pill dark wide">Send feedback</button></p>
     <p id="ratemsg" role="status"></p>
   </form>
@@ -25,7 +26,7 @@
   <p id="net" role="status"></p>
   <p><button class="copy" id="copy" type="button">Copy tracking link</button></p>
   <p><small>Keep this page’s link to check your order again.</small></p>
-  <p><a href="order.html">Order again</a></p>
+  <p><a href="order.html">Order again</a> · <a href="loyalty.html">My loyalty card</a></p>
 </main>
 <script src="toast.js"></script>
 <script>
@@ -105,8 +106,13 @@ document.getElementById('rate').addEventListener('submit', async e => {
   const f = e.target, msg = document.getElementById('ratemsg'), rating = Number(f.rating.value);
   if (!rating) { msg.textContent = 'Tap a star for your order first.'; return; }
   const r = await fetch('/api/track/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Tracking-Token': location.hash.slice(1) },
-    body: JSON.stringify({ rating, shopRating: Number(f.shopRating.value) || null, comment: document.getElementById('comment').value }) }).catch(() => null);
-  if (r?.ok) f.innerHTML = '<h2>Thank you!</h2><p>Your feedback helps our student baristas.</p>';
+    body: JSON.stringify({ rating, shopRating: Number(f.shopRating.value) || null, comment: document.getElementById('comment').value, publicOk: document.getElementById('pub').checked }) }).catch(() => null);
+  if (r?.ok) {
+    // Every customer gets the same Google button, whatever stars they gave.
+    const said = document.getElementById('comment').value, { reviewUrl } = await r.json();
+    f.innerHTML = '<h2>Thank you!</h2><p>Your feedback helps our student baristas.</p><p>Want to share it on Google too? We copy your comment so you can paste it.</p><button type="button" class="pill dark wide" id="goog">Review us on Google</button>';
+    document.getElementById('goog').onclick = () => { if (said) navigator.clipboard?.writeText(said).catch(() => {}); window.open(reviewUrl, '_blank', 'noopener'); };
+  }
   else msg.textContent = 'Could not send. Please try again.';
 });
 document.getElementById('copy').addEventListener('click', async e => {

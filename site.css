@@ -42,3 +42,8 @@ dialog{margin:auto;border:0;border-radius:18px;padding:1.3rem;width:min(460px,94
 #items .card{background:#fff linear-gradient(135deg,#d9a066,#4a2815) top/100% 180px no-repeat}
 #items .glass{background:#fff;position:static;min-height:150px} #items .card>img{background:none}
 #branches{grid-template-columns:repeat(auto-fit,minmax(300px,520px));justify-content:center}
+.lwrap{max-width:520px!important}.lcard{border-top:8px solid var(--rust)}.lcard header{display:flex;justify-content:space-between;align-items:center;gap:.6rem;background:#efe4d4;padding:1rem}.lcard header b{font:600 1.4rem var(--serif)}.lcard header small{display:block;font:600 .55rem Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase}
+progress{width:100%;height:10px;accent-color:var(--rust)}
+.stamps{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.6rem;margin:.8rem 0}.stamps li{aspect-ratio:1;border:2px dashed #cbb79d;border-radius:50%;display:grid;place-content:center;position:relative;font-size:1.4rem;margin-bottom:1rem}.stamps li.got{border:2px solid var(--rust);background:#f6e9da}.stamps li.free{background:#f3dfb8}.stamps small{position:absolute;bottom:-1.3rem;left:0;right:0;text-align:center;font-size:.7rem}
+.scan{border-top:2px dashed var(--edge);text-align:center;padding-top:.8rem}.scan svg{display:block;width:150px;height:150px;margin:.5rem auto}
+iframe.map{width:100%;height:340px;border:0;border-radius:14px}

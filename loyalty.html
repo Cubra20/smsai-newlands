@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Loyalty Card · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body data-page="loyalty">
+<main><section class="intro"><p class="kick">Newland’s Coffee Club</p><h1>Digital Loyalty Card</h1><p>Show your card at the counter to earn stamps and claim rewards.</p></section>
+<section class="lwrap"><div id="card" aria-live="polite"></div>
+<form id="join" class="card body" hidden><h2>Join the Club</h2><label>Name<input id="jn" required maxlength="60"></label><label>Mobile number<input id="jm" type="tel" required placeholder="09171234567"></label><label>Email (optional)<input id="je" type="email"></label>
+<label class="opt"><input type="checkbox" required> I agree that the café keeps these details to run my loyalty card.</label><button class="btn">Get my card</button></form></section></main>
+<script src="toast.js"></script><script src="content.js"></script><script src="site.js"></script>
+<script>
+(async () => {
+  const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  let token = location.hash.slice(1);
+  try { token ||= localStorage.getItem('nl-card') || ''; } catch {}
+  async function show() {
+    const r = token && await fetch('/api/loyalty/card', { headers: { 'X-Card-Token': token } });
+    if (!r || r.status === 404) { $('#join').hidden = false; $('#card').innerHTML = ''; return; }
+    if (!r.ok) { $('#card').textContent = 'Your card is unavailable right now. Please try again.'; return; }
+    const m = await r.json(); try { localStorage.setItem('nl-card', token); } catch {}
+    const have = Math.min(m.stamps, m.needed), total = m.needed + 1;
+    $('#join').hidden = true;
+    $('#card').innerHTML = `<article class="lcard card"><header><b>NEWLANDS<small>Coffee shop</small></b><span class="chip">★ ${m.tier} Member</span></header><div class="body">
+      <h2>${esc(m.name)}</h2><p>Member ID: ${m.code} · ${m.points} pts</p><h3>Buy ${m.needed} drinks, your ${total}th is on us!</h3>
+      <div class="row"><b>${m.stamps} of ${m.needed} stamps</b><small>${m.stamps >= m.needed ? '★ Free brew ready!' : m.needed - m.stamps + ' more to your free brew'}</small></div><progress max="${m.needed}" value="${have}">${have}</progress>
+      <ol class="stamps">${Array.from({ length: total }, (_, i) => `<li class="${i < have ? 'got' : ''} ${i === m.needed ? 'free' : ''}">${i === m.needed ? '🎁' : i < have ? '☕' : ''}<small>${i + 1}</small></li>`).join('')}</ol>
+      <div class="scan"><b>SHOW AT THE COUNTER BEFORE PAYING</b>${m.qrSvg}<small>${m.code}</small></div></div></article>`;
+  }
+  $('#join').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await fetch('/api/loyalty/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: $('#jn').value, mobile: $('#jm').value.replace(/[\s-]/g, ''), email: $('#je').value }) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) return notify('error', 'Could not join', out.error || 'Please check your details.');
+    token = out.token; notify('success', 'Welcome to the Club', 'Your card is ready.'); show();
+  });
+  show(); setInterval(() => document.hidden || show(), 15000);
+})();
+</script>
+</body>
+</html>
