@@ -48,7 +48,7 @@ const who = o => [o.orderType === 'dine_in' ? 'Dine-in' : 'Pickup', o.point, o.c
 function card(o) {
   const btn = (status, label, cls) => `<button class="${cls}" data-act="status" data-id="${o.id}" data-v="${status}">${label}</button>`;
   const next = NEXT[o.status];
-  const main = !next ? '' : o.status === 'confirmed' && !o.paid ? '<a class="act" href="pos.html">Take payment</a>'
+  const main = !next ? '' : !o.paid && ((o.status === 'confirmed' && !o.tab) || o.status === 'ready') ? '<a class="act" href="pos.html">Take payment</a>'
     : btn(next[0], '✓ ' + (o.status === 'ready' ? 'Mark completed' : next[1]), o.status === 'preparing' ? 'act go' : o.status === 'ready' ? 'act plain' : 'act');
   const late = next && o.status !== 'ready' && mins(o) >= 10;
   return `<article class="qc"><div class="between"><h3>${esc(o.queueNumber)}</h3><span class="ago">${mins(o)}m ago ${late ? '<em class="late">● OVERDUE</em>' : ''}</span></div>

@@ -6,7 +6,10 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 // The card link is derived from the member id, so staff can show it again without it being stored.
 const cardToken = id => crypto.createHmac('sha256', process.env.TOKEN_SECRET).update('card:' + id).digest('base64url');
-const tier = (m, r) => m.lifetime >= r.gold ? 'Gold' : m.lifetime >= r.silver ? 'Silver' : 'Bronze';
+// Tiers are reached by points. The first one in the sorted list is where everyone starts.
+const tiers = r => [...r.tiers].sort((a, b) => a.at - b.at);
+const standing = (m, r) => { const list = tiers(r), i = Math.max(0, list.findLastIndex(t => m.points >= t.at)); return { tier: list[i], next: list[i + 1] ? { name: list[i + 1].name, at: list[i + 1].at } : null }; };
+const tier = (m, r) => standing(m, r).tier.name;
 const rules = async (c, shop) => (await c.query('select loyalty from shops where id=$1', [shop])).rows[0].loyalty;
 const Join = z.object({ name: z.string().trim().min(1).max(60), mobile: z.string().regex(/^(\+63|0)9\d{9}$/).transform(v => v.replace('+63', '0')), email: z.union([z.string().email().max(120), z.literal('')]).default('') });
 
@@ -52,14 +55,14 @@ async function giveBack(c, orderId) {
   if (r.rowCount) await c.query('update members set stamps=stamps+$2,redeemed=redeemed-1 where id=$1', [e.member_id, e.n]);
 }
 
-function routes(app, auth, limit) {
+function routes(app, auth, limit, supa) {
   const boss = auth('admin', 'manager'), uuid = z.string().uuid();
   app.post('/api/loyalty/join', limit(10, 10), async (req, res) => res.status(201).json({ token: (await create(1, Join.parse(req.body))).token }));
   app.get('/api/loyalty/card', limit(300, 10), async (req, res) => {
     const m = (await pool.query('select * from members where token_hash=$1 and active', [sha(req.get('X-Card-Token') || '')])).rows[0];
     if (!m) throw fail(404, 'Card not found');
     const r = await rules(pool, m.shop_id);
-    res.json({ name: m.name, code: m.code, stamps: m.stamps, needed: r.needed, points: m.points, tier: tier(m, r), qrSvg: await QR.toString(m.code, { type: 'svg', margin: 1 }) });
+    res.json({ name: m.name, code: m.code, stamps: m.stamps, needed: r.needed, points: m.points, ...standing(m, r), qrSvg: await QR.toString(m.code, { type: 'svg', margin: 1 }) });
   });
   app.post('/api/staff/members', auth(), async (req, res) => {
     const m = await create(req.user.shop_id, Join.parse(req.body));
@@ -77,6 +80,20 @@ function routes(app, auth, limit) {
     const m = await find(pool, req.user.shop_id, req.params.code);
     if (!m) throw fail(404, 'No active member with that ID');
     res.json({ name: m.name, stamps: m.stamps, needed: (await rules(pool, req.user.shop_id)).needed });
+  });
+  // Who should be congratulated on the second screen: the member just looked up, or one whose order was just completed.
+  app.post('/api/staff/celebrate', auth(), async (req, res) => {
+    const code = z.string().max(20).nullable().default(null).parse(req.body.code);
+    const r = await rules(pool, req.user.shop_id);
+    const list = (await pool.query(code ? 'select * from members where shop_id=$1 and code=upper($2) and active' : "select * from members where shop_id=$1 and active and $2::text is null and last_visit>now()-interval '2 minutes' order by last_visit desc limit 10", [req.user.shop_id, code])).rows;
+    for (const m of list) {
+      const s = standing(m, r);
+      if (s.tier.at <= m.screen_at) continue;
+      // Claimed in one statement, so two counter screens cannot both show it.
+      const got = await pool.query('update members set screen_at=$2 where id=$1 and screen_at<$2', [m.id, s.tier.at]);
+      if (got.rowCount) return res.json({ ...s, name: m.name.split(' ')[0] });
+    }
+    res.json(null);
   });
   app.get('/api/admin/members', boss, async (req, res) => {
     const r = await rules(pool, req.user.shop_id);
@@ -125,19 +142,35 @@ function routes(app, auth, limit) {
     res.json({ ...s.site, address: s.address, hours: `Mon–Fri ${t(s.weekday_open)}–${t(s.weekday_close)} · Sat–Sun ${t(s.weekend_open)}–${t(s.weekend_close)}`, reviewUrl: s.review_url, rating, reviews, best, loved });
   });
   app.get('/api/admin/website', boss, async (req, res) => {
-    const s = (await pool.query('select site,review_url,loyalty from shops where id=$1', [req.user.shop_id])).rows[0];
+    const s = (await pool.query('select site,review_url,loyalty,slides from shops where id=$1', [req.user.shop_id])).rows[0];
     res.json({ ...s, feedback: (await pool.query('select f.order_id,f.rating,f.shop_rating,f.comment,f.public_ok,f.approved,o.queue_number from feedback f join orders o on o.id=f.order_id where o.shop_id=$1 order by f.created_at desc limit 50', [req.user.shop_id])).rows });
   });
   const text = n => z.string().trim().max(n);
   app.patch('/api/admin/website', auth('admin'), async (req, res) => {
     const b = z.object({ review_url: z.string().url().startsWith('https://').max(300),
-      loyalty: z.object({ needed: z.number().int().min(1).max(30), silver: z.number().int().min(1), gold: z.number().int().min(1), pesosPerPoint: z.number().int().min(1) }),
+      loyalty: z.object({ needed: z.number().int().min(1).max(30), pesosPerPoint: z.number().int().min(1), tiers: z.array(z.object({ name: text(30).min(1), at: z.number().int().min(0).max(10000000), style: z.enum(['bronze', 'silver', 'gold', 'other']), perks: z.array(text(80)).max(8) }).strict()).min(1).max(12)
+        .refine(t => t.some(x => x.at === 0) && new Set(t.map(x => x.at)).size === t.length, 'One tier must start at 0 and no two may share a number') }),
       site: z.object({ phone: text(40), email: text(120), events: z.array(z.object({ date: text(40), title: text(80), text: text(200), price: text(30) })).max(20),
         team: z.array(z.object({ name: text(60), role: text(60) })).max(30), faq: z.array(z.tuple([text(120), text(400)])).max(20),
         social: z.array(z.object({ name: text(30), url: z.string().url().startsWith('https://').max(200) })).max(8) }) }).partial().strict().parse(req.body);
     for (const [k, v] of Object.entries(b)) await pool.query(`update shops set ${k}=$2 where id=$1`, [req.user.shop_id, typeof v === 'string' ? v : JSON.stringify(v)]);
     res.json({ ok: true });
   });
+  app.post('/api/admin/slides', boss, require('express').raw({ type: 'image/*', limit: '3mb' }), async (req, res) => {
+    const b = req.body, type = !Buffer.isBuffer(b) ? null : b.subarray(0, 3).toString('hex') === 'ffd8ff' ? ['jpg', 'image/jpeg'] : b.subarray(0, 4).toString('hex') === '89504e47' ? ['png', 'image/png'] : b.toString('ascii', 8, 12) === 'WEBP' ? ['webp', 'image/webp'] : null;
+    if (!type) throw fail(400, 'Use a JPG, PNG or WEBP picture up to 3 MB');
+    const name = `slide-${crypto.randomUUID()}.${type[0]}`;
+    if (!(await supa('/storage/v1/object/menu/' + name, { method: 'POST', headers: { 'content-type': type[1] }, body: b })).ok) throw fail(502, 'Picture upload failed');
+    const r = await pool.query("update shops set slides=slides||to_jsonb($2::text) where id=$1 and jsonb_array_length(slides)<10", [req.user.shop_id, `${process.env.SUPABASE_URL}/storage/v1/object/public/menu/${name}`]);
+    if (!r.rowCount) throw fail(409, 'Ten pictures is the limit');
+    res.status(201).json({ ok: true });
+  });
+  app.delete('/api/admin/slides/:i', boss, async (req, res) => {
+    await pool.query('update shops set slides=slides-$2::int where id=$1', [req.user.shop_id, z.coerce.number().int().min(0).max(9).parse(req.params.i)]);
+    res.json({ ok: true });
+  });
+  // "Scan to join or earn" code for the second screen.
+  app.get('/api/join-qr', async (req, res) => res.type('svg').send(await QR.toString(`${process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`}/loyalty.html`, { type: 'svg', margin: 2 })));
   app.patch('/api/admin/feedback/:id', boss, async (req, res) => {
     await pool.query('update feedback f set approved=$2 from orders o where o.id=f.order_id and f.order_id=$1 and o.shop_id=$3', [uuid.parse(req.params.id), z.boolean().parse(req.body.approved), req.user.shop_id]);
     res.json({ ok: true });
