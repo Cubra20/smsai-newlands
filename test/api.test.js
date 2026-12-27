@@ -158,6 +158,11 @@ test('order flow', async t => {
   assert.equal((await card()).stamps, 0);
   assert.equal((await admin('GET', '/members')).body.members[0].redeemed, 1);
   assert.equal((await call('GET', '/api/site')).body.events[0].title, 'Night');
+  assert.equal((await call('POST', '/api/loyalty/find', { mobile: '09171234567' })).body.token, join.body.token);
+  assert.equal((await call('POST', '/api/loyalty/find', { mobile: '09990000000' })).status, 404);
+  const reg = await call('POST', '/api/staff/members', { name: 'Bea', mobile: '09181112222' }, { cookie });
+  assert.match(reg.body.qrSvg, /<svg/);
+  assert.equal((await call('POST', '/api/staff/members', { name: 'B', mobile: '09183334444' })).status, 401);
   const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
   assert.ok(report.body.days[0].completed >= 1);
 });

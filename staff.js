@@ -87,6 +87,7 @@ async function loadMessages() {
 
 const called = new Set();
 const acts = {
+  register() { registerCard(); },
   async answered(b) { await api(`/api/staff/calls/${b.dataset.id}/done`, 'POST', {}); await refresh(); },
   async print(b) { await api(`/api/staff/orders/${b.dataset.id}/print`, 'POST', { kind: b.dataset.v }); },
   view(b) { view = b.dataset.v; render(); },
@@ -136,3 +137,9 @@ $('#gform').addEventListener('submit', async e => {
 // Fallback in case the live connection drops.
 setInterval(refresh, 10000);
 api('/api/staff/me').then(signedIn, signedOut);
+// Sign-in screen helpers. Only the email is remembered, never the password.
+try { $('#email').value = localStorage.getItem('nl-email') || ''; $('#remember').checked = !!$('#email').value; } catch {}
+$('#gform').addEventListener('submit', () => { try { $('#remember').checked ? localStorage.setItem('nl-email', $('#email').value) : localStorage.removeItem('nl-email'); } catch {} });
+$('#peek').addEventListener('click', e => { const show = $('#pass').type === 'password'; $('#pass').type = show ? 'text' : 'password'; e.target.textContent = show ? 'Hide' : 'Show'; e.target.setAttribute('aria-pressed', show); });
+$('#forgot').addEventListener('click', () => notify('info', 'Forgot your password?', 'Ask an admin to reset it in Supabase, under Authentication > Users.'));
+fetch('/health').then(r => r.ok, () => false).then(ok => $('#status').innerHTML = `<small>${ok ? '● Connected' : '○ Cannot reach the server'}</small>`);

@@ -33,3 +33,7 @@
     setTimeout(() => t.remove(), ms);
   };
 })();
+// Smooth page changes: a cross-fade where the browser supports it, and a gentle fade-in everywhere.
+document.head.insertAdjacentHTML('beforeend', '<style>@view-transition{navigation:auto}@media(prefers-reduced-motion:no-preference){main{animation:pagein .35s ease both}@keyframes pagein{from{opacity:0}}}</style>');
+// A transition the browser skips (for example into a page without it) is not an error.
+addEventListener('unhandledrejection', e => { if (/Transition was aborted/.test(e.reason?.message)) e.preventDefault(); });

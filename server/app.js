@@ -302,13 +302,14 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'loyalty.html', 'order.html', 'order.js', 'order.css', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
-  const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js'];
+  const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'loyalty.html', 'splash.js', 'order.html', 'order.js', 'order.css', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
+  const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js', 'register.js', 'poster.html'];
   const BOTH = ['style.css', 'app.css', 'theme.css', 'ui.css', 'toast.js', 'shop.js'];
   if (mode === 'staff') app.get(['/', '/index.html'], (req, res) => res.redirect('/manage.html'));
   for (const f of [...BOTH, ...(mode !== 'staff' ? WEB : []), ...(mode !== 'web' ? STAFF : [])])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
-  app.use('/images', express.static(path.join(root, 'images')));
+  // The photo folder may be spelled Images or images: hosted servers treat those as different.
+  app.use('/images', express.static(path.join(root, 'Images')), express.static(path.join(root, 'images')));
 
   app.use((err, req, res, next) => {
     const status = err instanceof z.ZodError ? 400 : err.status || (/^23/.test(err.code) ? 400 : 500);
