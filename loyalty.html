@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
 <title>Loyalty Card · Newland’s Café</title>
-<link rel="icon" type="image/png" href="images/logo.png.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="site.css">
 </head>
 <body data-page="loyalty">
 <main><section class="intro"><p class="kick">Newland’s Coffee Club</p><h1>Digital Loyalty Card</h1><p>Show your card at the counter to earn stamps and claim rewards.</p></section>
 <section class="lwrap"><div id="card" aria-live="polite"></div>
+<div id="have" class="card body" hidden><button type="button" class="btn alt wide" id="haveBtn" aria-expanded="false">I already have a loyalty card</button>
+<form id="findform" hidden><label>Registered mobile number<input id="fm" type="tel" required placeholder="09171234567" autocomplete="tel"></label><button class="btn wide">Show my card</button></form></div>
+<button type="button" class="btn alt" id="switch" hidden>Use a different number</button>
 <form id="join" class="card body" hidden><h2>Join the Club</h2><label>Name<input id="jn" required maxlength="60"></label><label>Mobile number<input id="jm" type="tel" required placeholder="09171234567"></label><label>Email (optional)<input id="je" type="email"></label>
 <label class="opt"><input type="checkbox" required> I agree that the café keeps these details to run my loyalty card.</label><button class="btn">Get my card</button></form></section></main>
 <script src="toast.js"></script><script src="content.js"></script><script src="site.js"></script>
@@ -20,11 +22,11 @@
   try { token ||= localStorage.getItem('nl-card') || ''; } catch {}
   async function show() {
     const r = token && await fetch('/api/loyalty/card', { headers: { 'X-Card-Token': token } });
-    if (!r || r.status === 404) { $('#join').hidden = false; $('#card').innerHTML = ''; return; }
+    if (!r || r.status === 404) { $('#join').hidden = $('#have').hidden = false; $('#switch').hidden = true; $('#card').innerHTML = ''; return; }
     if (!r.ok) { $('#card').textContent = 'Your card is unavailable right now. Please try again.'; return; }
     const m = await r.json(); try { localStorage.setItem('nl-card', token); } catch {}
     const have = Math.min(m.stamps, m.needed), total = m.needed + 1;
-    $('#join').hidden = true;
+    $('#join').hidden = $('#have').hidden = true; $('#switch').hidden = false;
     $('#card').innerHTML = `<article class="lcard card"><header><b>NEWLANDS<small>Coffee shop</small></b><span class="chip">★ ${m.tier} Member</span></header><div class="body">
       <h2>${esc(m.name)}</h2><p>Member ID: ${m.code} · ${m.points} pts</p><h3>Buy ${m.needed} drinks, your ${total}th is on us!</h3>
       <div class="row"><b>${m.stamps} of ${m.needed} stamps</b><small>${m.stamps >= m.needed ? '★ Free brew ready!' : m.needed - m.stamps + ' more to your free brew'}</small></div><progress max="${m.needed}" value="${have}">${have}</progress>
@@ -38,6 +40,15 @@
     if (!r.ok) return notify('error', 'Could not join', out.error || 'Please check your details.');
     token = out.token; notify('success', 'Welcome to the Club', 'Your card is ready.'); show();
   });
+  $('#haveBtn').onclick = e => { const f = $('#findform'); f.hidden = !f.hidden; e.target.setAttribute('aria-expanded', !f.hidden); if (!f.hidden) $('#fm').focus(); };
+  $('#findform').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await fetch('/api/loyalty/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mobile: $('#fm').value.replace(/[\s-]/g, '') }) }).catch(() => null);
+    const out = await r?.json().catch(() => ({}));
+    if (!r?.ok) return notify('error', 'Card not found', r?.status === 400 ? 'Enter a number like 09171234567.' : out?.error || 'Please try again.');
+    token = out.token; history.replaceState(null, '', 'loyalty.html'); show();
+  });
+  $('#switch').onclick = () => { token = ''; try { localStorage.removeItem('nl-card'); } catch {} history.replaceState(null, '', 'loyalty.html'); show(); };
   show(); setInterval(() => document.hidden || show(), 15000);
 })();
 </script>

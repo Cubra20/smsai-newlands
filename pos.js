@@ -9,7 +9,7 @@ const due = () => Math.max(0, Math.round((subtotal() - offAmount()) * 100) / 100
 
 $('#drawer').innerHTML = `<h3 id="title">New order</h3>
   <div class="who"><select id="ctype" aria-label="Order type"></select><input id="cname" maxlength="40" placeholder="Customer name" aria-label="Customer name"></div>
-  <div class="who"><input id="mcode" placeholder="Scan or type member ID" aria-label="Member ID"><label id="rlab" hidden><input type="checkbox" id="redeem"> Free brew</label></div>
+  <div class="who"><input id="mcode" placeholder="Scan or type member ID" aria-label="Member ID"><button type="button" class="tl" data-act="register">+ New card</button><label id="rlab" hidden><input type="checkbox" id="redeem"> Free brew</label></div>
   <div id="cart"></div>
   <div class="tools"><select id="disc" aria-label="Discount"></select><button data-act="custom">+ Custom item</button><button data-act="void">Void ticket</button></div>
   <dl id="sums"></dl>
@@ -107,7 +107,7 @@ async function saveEdit() {
 async function pay() {
   if (!cart.length) return;
   const payment = $('#pay').value, cash = Number($('#cash').value);
-  if (card().redeem && !confirm('Use the free brew? The most expensive drink will be taken off.')) return;
+  if (card().redeem && !confirm(`Free brew for ${member.name}. Check this is the customer, then continue.`)) return;
   if (payment === 'cash' && !card().redeem && !(cash >= due())) throw new Error('Enter the cash received: at least ' + money(due()));
   if (payment !== 'cash' && !confirm(`Has the ${money(due())} payment been received on your terminal or phone?`)) return;
   const where = context();
@@ -139,6 +139,7 @@ const guard = fn => async b => {
 };
 const ask = (label, check) => { const v = prompt(label)?.trim(); return v && check(v) ? v : null; };
 Object.assign(acts, {
+  register: () => registerCard(),
   place: guard(pay), saveEdit: guard(saveEdit), closeEdit, openOrder: b => openOrder(b.dataset.id),
   quick: b => {
     const p = product(+b.dataset.id);

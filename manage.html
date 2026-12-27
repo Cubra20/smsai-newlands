@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Staff · Newland’s Café</title>
-<link rel="icon" type="image/png" href="images/logo.png.png">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="app.css">
@@ -12,17 +11,21 @@
 </head>
 <body data-page="manage" class="ui ui-queue">
 <section id="gate" hidden>
-  <form id="gform" class="gatecard">
-    <p class="eyebrow gold">Newland’s Café</p><h2>Staff only</h2>
-    <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
-    <label for="pass">Password</label><input id="pass" type="password" autocomplete="current-password" required>
+  <form id="gform" class="login">
+    <img src="images/logo.png.png" alt="" onerror="this.remove()"><h1>NEWLANDS</h1><p>Staff &amp; Barista Portal</p><hr>
+    <h2>Staff Sign In</h2><p>Order queue, POS, loyalty card registration and customer display</p>
+    <label for="email">Email address</label><input id="email" type="email" autocomplete="username" required>
+    <label for="pass">Password</label><div class="pw"><input id="pass" type="password" autocomplete="current-password" required><button type="button" id="peek" aria-pressed="false">Show</button></div>
+    <div class="between"><label class="chk"><input type="checkbox" id="remember"> Remember my email</label><button type="button" class="tl" id="forgot">Forgot password?</button></div>
     <p class="err" id="gerr" role="alert"></p>
-    <p><button class="pill dark wide">Sign in</button></p><p></p>
+    <button class="act">Sign In to Queue</button>
+    <p><small>Admins and managers sign in here too, then open Admin.</small></p><p id="status"><small>Checking connection…</small></p>
   </form>
 </section>
 <main id="manage" hidden>
   <div class="mwrap">
     <header class="qbar"><b>☕ Newland’s Café · Active Orders</b><span id="who"></span><span class="sp"></span><b id="clock"></b><span id="conn">● Connecting</span>
+      <button class="ghost" data-act="register">+ Loyalty card</button>
       <button class="ghost" data-act="tv">TV mode</button><button class="ghost" data-act="sound" id="sound">Alert sound</button>
       <a class="ghost" href="pos.html">Walk-in order</a><a class="ghost" href="admin.html">Admin</a><button class="ghost" data-act="logout">Sign out</button></header>
     <p class="err" id="net" role="status"></p>
@@ -34,6 +37,7 @@
   </div>
 </main>
 <script src="toast.js"></script>
+<script src="register.js"></script>
 <script src="staff.js"></script>
 </body>
 </html>

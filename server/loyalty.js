@@ -61,6 +61,18 @@ function routes(app, auth, limit) {
     const r = await rules(pool, m.shop_id);
     res.json({ name: m.name, code: m.code, stamps: m.stamps, needed: r.needed, points: m.points, tier: tier(m, r), qrSvg: await QR.toString(m.code, { type: 'svg', margin: 1 }) });
   });
+  app.post('/api/staff/members', auth(), async (req, res) => {
+    const m = await create(req.user.shop_id, Join.parse(req.body));
+    const url = `${process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`}/loyalty.html#${m.token}`;
+    res.status(201).json({ code: m.code, cardUrl: url, qrSvg: await QR.toString(url, { type: 'svg', margin: 1 }) });
+  });
+  // Opening a card with the registered number only. Rate limited; staff check the name before a free drink.
+  app.post('/api/loyalty/find', limit(10, 10), async (req, res) => {
+    const { mobile } = Join.pick({ mobile: true }).parse(req.body);
+    const m = (await pool.query('select id from members where shop_id=1 and mobile=$1 and active', [mobile])).rows[0];
+    if (!m) throw fail(404, 'No card found for that number');
+    res.json({ token: cardToken(m.id) });
+  });
   app.get('/api/staff/members/:code', auth(), async (req, res) => {
     const m = await find(pool, req.user.shop_id, req.params.code);
     if (!m) throw fail(404, 'No active member with that ID');

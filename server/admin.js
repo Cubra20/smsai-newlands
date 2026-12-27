@@ -100,7 +100,7 @@ module.exports = (app, auth, supa) => {
     if (!row) throw fail(404, 'Not found');
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     if (req.query.format === 'png') return res.type('png').attachment('qr.png').send(await QR.toBuffer(`${site}/order.html?qr=${row.code}`, { width: 900, margin: 4 }));
-    res.type('svg').send(await QR.toString(`${site}/order.html?qr=${row.code}`, { type: 'svg', width: 600, margin: 4 }));
+    res.type('svg').send(await QR.toString(`${site}/order.html?qr=${row.code}`, { type: 'svg', width: 600, margin: 2, errorCorrectionLevel: 'H' }));
   });
 
   app.get('/api/admin/overview', boss, async (req, res) => {

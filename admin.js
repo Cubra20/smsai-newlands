@@ -69,9 +69,11 @@ const patch = (path, body) => run(async () => { await api(path, 'PATCH', body); 
 function filterRows() {
   for (const r of document.querySelectorAll('#view tbody tr')) {
     const box = r.querySelector('[data-cat]');
-    r.hidden = !!box && ((cat && box.dataset.cat !== cat) || !r.textContent.toLowerCase().includes(find));
+    r.dataset.off = box && ((cat && box.dataset.cat !== cat) || !r.textContent.toLowerCase().includes(find)) ? '1' : '';
+    r.hidden = !!r.dataset.off;
   }
   for (const b of document.querySelectorAll('[data-chip]')) b.classList.toggle('on', b.dataset.chip === cat);
+  for (const t of document.querySelectorAll('#view table')) t.showPage?.(1);
 }
 let club, web;
 const rows = (name, list, cols) => Array.from({ length: list.length + 2 }, (_, i) => `<div class="drow">${cols.map(([k, label]) => `<input data-list="${name}" data-row="${i}" data-key="${k}" placeholder="${label}" aria-label="${label}" value="${esc(list[i]?.[k])}">`).join('')}</div>`).join('');
@@ -162,10 +164,10 @@ const views = {
           <label>Address<input name="${k}_address" value="${esc(p.address)}" placeholder="192.168.1.50 or \\\\localhost\\POS58" ${ro}></label><label>Paper${sel('width', p.width, [[48, '80 mm'], [32, '58 mm']])}</label>
           ${btn('Test print', () => run(async () => { await api('/print-test', 'POST', { kind: k }); notify('info', 'Test sent', 'It prints within a few seconds if the print helper is running.'); })).replace('<button', '<button type="button"')}</fieldset>`; }).join('')}</div>${ro ? '' : '<div class="end"><button type="reset" class="ghost">Cancel</button><button class="primary">Save settings</button></div>'}</form>`;
   },
-  'QR codes': () => head('QR Codes', 'Codes for tables and pickup points', action('Print sheet', () => print(), 'ghost') + action('+ Generate QR', () => simple('New QR code', '/qr', null, [['label', 'Label, e.g. Table 1', 'text']]), 'primary'))
+  'QR codes': () => head('QR Codes', 'Codes for tables and pickup points', action('Print all posters', () => open('poster.html'), 'ghost') + action('+ Generate QR', () => simple('New QR code', '/qr', null, [['label', 'Label, e.g. Table 1', 'text']]), 'primary'))
     + `<div class="qrgrid">${data.qr.map(c => { const img = `/api/admin/qr/${encodeURIComponent(c.code)}/image`; return `<article class="card2 ${c.active ? '' : 'off'}"><div class="between"><h3>${esc(c.label)}</h3><span class="soldout">${c.active ? 'Active' : 'Off'}</span></div>
       <img src="${img}" alt="QR code for ${esc(c.label)}"><small>${esc(data.site)}/order.html?qr=${esc(c.code)}</small>
-      <div class="between"><a href="${img}?format=png" download="qr-${esc(c.label)}.png">Download PNG</a>${action('Print', e => { const card = e.closest('article'); card.classList.add('solo'); document.body.classList.add('one'); print(); card.classList.remove('solo'); document.body.classList.remove('one'); }, 'tl')}
+      <div class="between"><a href="${img}?format=png" download="qr-${esc(c.label)}.png">Download PNG</a>${action('Print poster', () => open('poster.html#' + encodeURIComponent(c.code)), 'tl')}
       ${action(c.active ? 'Turn off' : 'Turn on', () => patch('/qr/' + c.code, { active: !c.active }), 'tl')}</div></article>`; }).join('') || '<p>No QR codes yet. Generate one for each table.</p>'}</div>`,
   Reports: () => {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
@@ -224,3 +226,24 @@ document.addEventListener('click', e => {
   else if (b.dataset.i) buttons[b.dataset.i](b);
 });
 refresh().catch(e => $('#view').textContent = e.message);
+
+// Pages for every long table (10 rows) and the QR card grid (9 cards).
+function paginate(box, items, size) {
+  const bar = document.createElement('div');
+  bar.className = 'pager'; box.after(bar);
+  box.showPage = page => {
+    const list = items().filter(x => !x.dataset.off), pages = Math.max(1, Math.ceil(list.length / size));
+    page = Math.min(Math.max(1, page), pages);
+    list.forEach((x, i) => x.hidden = i < (page - 1) * size || i >= page * size);
+    bar.hidden = list.length <= size;
+    const near = [...new Set([1, page - 1, page, page + 1, pages])].filter(n => n >= 1 && n <= pages);
+    const b = (label, to, on, off) => `<button type="button" data-page="${to}" class="${on ? 'on' : ''}" ${off ? 'disabled' : ''}>${label}</button>`;
+    bar.innerHTML = `<small>Showing ${list.length ? (page - 1) * size + 1 : 0}–${Math.min(page * size, list.length)} of ${list.length}</small><span>${b('Previous', page - 1, false, page === 1)}${near.map(n => b(n, n, n === page)).join('')}${b('Next', page + 1, false, page === pages)}</span>`;
+  };
+  bar.addEventListener('click', e => { const to = e.target.closest('button')?.dataset.page; if (to) { e.stopPropagation(); box.showPage(Number(to)); $('.admin-main').scrollTop = 0; } });
+  box.showPage(1);
+}
+new MutationObserver(() => {
+  for (const t of document.querySelectorAll('#view table:not([data-paged])')) { t.dataset.paged = 1; paginate(t, () => [...t.tBodies[0].rows], 10); }
+  for (const g of document.querySelectorAll('#view .qrgrid:not([data-paged])')) { g.dataset.paged = 1; paginate(g, () => [...g.children], 9); }
+}).observe($('#view'), { childList: true, subtree: true });

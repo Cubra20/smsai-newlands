@@ -153,3 +153,16 @@ body.ui-pos #disc{min-height:36px!important;padding:.2rem .4rem!important;}
 }
 body.ui #rlab{display:flex;align-items:center;gap:.4rem;margin:0;white-space:nowrap;} body.ui #rlab input{width:auto!important;min-height:0;}
 body.ui #webform .drow{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
+/* Staff sign in */
+body #gate{background:#faf7f2;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:1rem;}
+.login{width:min(420px,100%);background:#fff;border:1px solid var(--line,#e9e1d6);border-radius:16px;padding:1.6rem;text-align:center;box-shadow:0 14px 36px -22px #35190c88;color:#2b1c12;}
+.login img{height:72px;max-width:100%;object-fit:contain;} body.ui .login h1{font:700 1.6rem 'Playfair Display',Georgia,serif;} .login hr{border:0;border-top:1px solid #e9e1d6;margin:1rem 0;} .login p{margin:.3rem 0;}
+body.ui .login label{text-align:left;} body.ui .login .chk{display:flex;gap:.4rem;align-items:center;margin:.5rem 0;} body.ui .login .chk input{width:auto;min-height:0;} .login .pw{display:flex;gap:.4rem;} body.ui .login .pw input{flex:1;min-width:0;} .login .pw button{border:1px solid #e9e1d6;background:#fff;border-radius:10px;padding:0 .8rem;}
+body.ui #reg{margin:auto;border-radius:18px;}
+/* Admin: the menu fits the screen; only the content scrolls. */
+body.ui-admin{height:100vh;height:100dvh;overflow:hidden;}
+body.ui-admin #manage{height:100%;min-height:0;grid-template-rows:minmax(0,1fr);}
+body.ui-admin aside{min-height:0;overflow-y:auto;gap:.5rem;padding:.8rem .7rem;} body.ui-admin aside nav{gap:.1rem;} body.ui-admin aside button,body.ui-admin aside a{padding:.5rem .7rem;min-height:0;}
+body.ui-admin .admin-main{min-height:0;overflow-y:auto;}
+body.ui .pager{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;margin:.6rem 0;grid-column:1/-1;} body.ui .pager span{display:flex;flex-wrap:wrap;gap:.3rem;} body.ui .pager button{min-width:38px;min-height:38px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;} body.ui .pager button.on{background:var(--rust);color:#fff;} body.ui .pager button:disabled{opacity:.4;}
+@media(max-width:760px){body.ui-admin #manage{grid-template-rows:auto minmax(0,1fr);} body.ui-admin aside{overflow:visible;max-height:40vh;}}
