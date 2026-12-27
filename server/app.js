@@ -93,7 +93,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
 
   app.get('/api/shops/:shop/menu', async (req, res) => {
     const shop = id.parse(req.params.shop);
-    const info = (await pool.query(`select name,currency,order_types "orderTypes",pickup_note "pickupNote",prep_minutes "prepMinutes",vat_rate "vatRate",address,promo_title "promoTitle",promo_text "promoText",payment_methods "paymentMethods" from shops where id=$1`, [shop])).rows[0];
+    const info = (await pool.query(`select name,currency,order_types "orderTypes",pickup_note "pickupNote",prep_minutes "prepMinutes",vat_rate "vatRate",address,promo_title "promoTitle",promo_text "promoText",payment_methods "paymentMethods",slides,(loyalty->>'needed')::int needed from shops where id=$1`, [shop])).rows[0];
     if (!info) throw fail(404, 'Shop not found');
     const { rows } = await pool.query(`select p.id,c.name category,p.name,p.description,p.price,p.image_path,(p.available and p.stock>0) available,
       (select coalesce(json_agg(json_build_object('id',g.id,'name',g.name,'min',g.min_select,'max',g.max_select,'options',
@@ -165,11 +165,12 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   });
 
   app.post('/api/staff/pos', auth(), async (req, res) => {
-    const { payment, discount, items, member, redeem, ...rest } = req.body;
-    const card = { member: z.string().max(20).nullable().default(null).parse(member), redeem: redeem === true };
+    const { payment, discount, items, member, redeem, hold, ...rest } = req.body;
+    const card = { member: z.string().max(20).nullable().default(null).parse(member), redeem: redeem === true, hold: hold === true };
+    if (card.hold && !String(rest.name || '').trim()) throw fail(400, 'Enter a name for the ticket');
     const order = { ...Order.omit({ items: true }).parse(rest), items: StaffItems.parse(items) };
     const out = await createOrder(req.user.shop_id, z.string().uuid().parse(req.get('Idempotency-Key')), order,
-      { userId: req.user.id, payment: await accepted(req.user.shop_id, Method.parse(payment)), discount: Discount.parse(discount), ...card });
+      { userId: req.user.id, payment: card.hold ? null : await accepted(req.user.shop_id, Method.parse(payment)), discount: Discount.parse(discount), ...card });
     if (!out.duplicate) changed(req.user.shop_id);
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     res.status(201).json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
@@ -221,7 +222,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   app.get('/api/staff/print-status', auth(), async (req, res) => res.json((await pool.query(`select count(*)::int stuck,max(error) error from print_jobs where shop_id=$1
     and created_at>now()-interval '10 minutes' and (status='failed' or (status='pending' and created_at<now()-interval '20 seconds'))`, [req.user.shop_id])).rows[0]));
 
-  require('./loyalty').routes(app, auth, limit);
+  require('./loyalty').routes(app, auth, limit, supa);
   app.post('/api/subscribe', limit(5, 10), async (req, res) => {
     const { email } = z.object({ email: z.string().email().max(120) }).strict().parse(req.body);
     await pool.query('insert into subscribers(email) values(lower($1)) on conflict do nothing', [email]);
@@ -251,7 +252,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   });
   app.get('/api/staff/me', auth(), (req, res) => res.json({ name: req.user.name, role: req.user.role }));
   app.get('/api/staff/orders', auth(), async (req, res) => {
-    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",source,payment_method "payment",revision,paid_at is not null paid,order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
+    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",source,payment_method "payment",revision,tab,paid_at is not null paid,order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
       from orders o where shop_id=$1 and (status not in('completed','rejected','cancelled') or created_at>now()-interval '24 hours') order by created_at limit 300`, [req.user.shop_id]);
     res.json(rows);
   });
@@ -304,7 +305,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   const root = path.join(__dirname, '..');
   const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'loyalty.html', 'splash.js', 'order.html', 'order.js', 'order.css', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
   const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js', 'register.js', 'poster.html'];
-  const BOTH = ['style.css', 'app.css', 'theme.css', 'ui.css', 'toast.js', 'shop.js'];
+  const BOTH = ['style.css', 'app.css', 'theme.css', 'ui.css', 'toast.js', 'celebrate.js', 'shop.js'];
   if (mode === 'staff') app.get(['/', '/index.html'], (req, res) => res.redirect('/manage.html'));
   for (const f of [...BOTH, ...(mode !== 'staff' ? WEB : []), ...(mode !== 'web' ? STAFF : [])])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));

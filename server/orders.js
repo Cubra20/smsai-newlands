@@ -57,9 +57,9 @@ async function discount(c, user, id, key) {
 const drawer = (c, id) => c.query("update print_jobs set drawer=true where order_id=$1 and kind='receipt' and status='pending'", [id]);
 
 async function openOrder(c, user, id, revision) {
-  const o = (await c.query('select status,paid_at,revision,total from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
+  const o = (await c.query('select status,paid_at,revision,total,tab from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
   if (!o) throw fail(404, 'Order not found');
-  if (o.paid_at || !['awaiting_confirmation', 'confirmed'].includes(o.status)) throw fail(409, 'This order is already paid or being made');
+  if (o.paid_at || !['awaiting_confirmation', 'confirmed', ...(o.tab ? ['preparing', 'ready'] : [])].includes(o.status)) throw fail(409, 'This order is already paid or being made');
   if (o.revision !== revision) throw fail(409, 'Someone else changed this order. Open it again.');
   return o;
 }
@@ -72,7 +72,9 @@ async function editOrder(user, id, revision, items) {
     await c.query('delete from order_items where order_id=$1', [id]);
     const { lines, total } = await takeItems(c, user.shop_id, items);
     await saveItems(c, id, lines);
-    await c.query('update orders set total=$2,revision=revision+1 where id=$1', [id, total / 100]);
+    // Items added to a ready ticket send it back to the barista.
+    await c.query("update orders set total=$2,revision=revision+1,status=case when tab and status='ready' then 'preparing' else status end where id=$1", [id, total / 100]);
+    if (o.tab) await queuePrint(c, user.shop_id, id, ['kitchen']);
     await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,$2,$3,$4)", [id, o.status, user.id, `Edited: total ${o.total} to ${(total / 100).toFixed(2)}`]);
     return { total: (total / 100).toFixed(2), revision: revision + 1 };
   });
@@ -84,9 +86,9 @@ async function payOrder(user, id, revision, payment, cash, off, member, redeem) 
     const less = await discount(c, user.id, id, off);
     o.total = ((cents(o.total) - less - await loyalty().attach(c, user, id, member, redeem)) / 100).toFixed(2);
     if (payment === 'cash' && !(cents(cash) >= cents(o.total))) throw fail(400, `Cash received is less than ${o.total}`);
-    const q = (await c.query("update orders set paid_at=now(),payment_method=$2,status='confirmed',revision=revision+1 where id=$1 returning queue_number", [id, payment])).rows[0];
+    const q = (await c.query("update orders set paid_at=now(),payment_method=$2,status=case when status='awaiting_confirmation' then 'confirmed' else status end,revision=revision+1 where id=$1 returning queue_number", [id, payment])).rows[0];
     await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,'confirmed',$2,$3)", [id, user.id, 'Paid: ' + payment]);
-    await queuePrint(c, user.shop_id, id);
+    await queuePrint(c, user.shop_id, id, o.tab ? ['receipt'] : ['receipt', 'kitchen']);
     if (payment === 'cash') await drawer(c, id);
     return { queueNumber: q.queue_number, total: o.total, change: payment === 'cash' ? (cents(cash) - cents(o.total)) / 100 : null, token: tokenFor(id) };
   });
@@ -119,13 +121,18 @@ async function createOrder(shopId, key, body, counter) {
       values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [id, shopId, q.d, number, body.name, body.mobile, body.orderType, body.note, total / 100, sha(token), key, hash, point?.label]);
     await saveItems(c, id, lines);
     // A counter order is already accepted and paid to the person who keyed it in.
-    const status = counter ? 'confirmed' : 'awaiting_confirmation';
-    if (counter) await c.query("update orders set source='counter',status=$2,payment_method=$3,paid_at=now() where id=$1", [id, status, counter.payment]);
+    const status = counter && !counter.hold ? 'confirmed' : 'awaiting_confirmation';
+    if (counter && !counter.hold) await c.query("update orders set source='counter',status=$2,payment_method=$3,paid_at=now() where id=$1", [id, status, counter.payment]);
     await c.query('insert into order_status_history(order_id,status,actor) values($1,$2,$3)', [id, status, counter?.userId]);
     if (body.smsOptIn && body.mobile) await c.query('update orders set sms_opt_in=true where id=$1', [id]);
     let off = 0;
+    if (counter?.hold) {
+      await c.query("update orders set source='counter',tab=true,status='confirmed' where id=$1", [id]);
+      await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,'confirmed',$2,'Ticket opened')", [id, counter.userId]);
+      await queuePrint(c, shopId, id, ['kitchen']);
+    }
     if (body.memberToken) await c.query('update orders set member_id=(select id from members where token_hash=$2 and shop_id=$3 and active) where id=$1', [id, sha(body.memberToken), shopId]);
-    if (counter) {
+    if (counter && !counter.hold) {
       off = await discount(c, counter.userId, id, counter.discount);
       off += await loyalty().attach(c, { id: counter.userId, shop_id: shopId }, id, counter.member, counter.redeem);
       await queuePrint(c, shopId, id);
@@ -140,11 +147,11 @@ const NEXT = { awaiting_confirmation: ['confirmed', 'rejected', 'cancelled'], co
 
 async function setStatus(user, id, status, reason) {
   return tx(async c => {
-    const o = (await c.query('select status,paid_at from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
+    const o = (await c.query('select status,paid_at,tab from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
     if (!o) throw fail(404, 'Order not found');
     if (o.status === status) return { status, unchanged: true };
     if (!NEXT[o.status]?.includes(status)) throw fail(409, `Cannot change ${o.status} to ${status}`);
-    if (status === 'preparing' && !o.paid_at) throw fail(409, 'Take payment at the counter first');
+    if (!o.paid_at && ((status === 'preparing' && !o.tab) || status === 'completed')) throw fail(409, 'Take payment at the counter first');
     if (status === 'cancelled' && user.role === 'staff') throw fail(403, 'Only a manager or admin can cancel');
     if (['rejected', 'cancelled'].includes(status)) {
       if (!reason) throw fail(400, 'A reason is required');

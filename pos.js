@@ -18,6 +18,7 @@ $('#drawer').innerHTML = `<h3 id="title">New order</h3>
   <div class="methods"></div>
   <input type="hidden" id="pay" value="cash">
   <div class="go"><button data-act="bill" id="bill">Print bill</button><button data-act="place" id="place"></button></div>
+  <button data-act="hold" id="hold">Save as ticket (pay later)</button>
   <p id="editbar"><button class="tl" data-act="saveEdit">Save changes</button><button class="tl" data-act="closeEdit">Close site order</button></p>`;
 
 document.body.insertAdjacentHTML('beforeend', '<button id="jump">View ticket</button>');
@@ -43,6 +44,7 @@ renderCart = () => {
   $('#place').textContent = `Pay ${money(total)} & print receipt`; $('#place').disabled = !cart.length;
   $('#bill').disabled = !editing;
   $('#bill').title = editing ? '' : 'Bills can be printed for saved site orders';
+  $('#hold').hidden = !!editing; $('#hold').disabled = !cart.length;
   $('#cname').disabled = $('#ctype').disabled = !!editing; $('#editbar').hidden = !editing;
   const names = { cash: '💵 Cash', card: '💳 Card', gcash: '📱 GCash / Maya', qrpay: '▦ QR Pay' };
   $('.methods').innerHTML = till.methods.map(v => `<button data-act="method" data-v="${v}" class="${v === $('#pay').value ? 'on' : ''}">${names[v]}</button>`).join('');
@@ -77,6 +79,7 @@ async function lookup() {
   try {
     member = { ...await api('/api/staff/members/' + encodeURIComponent(code)), code };
     $('#rlab').hidden = member.stamps < member.needed;
+    congratulate(code);
     notify('success', member.name, `${member.stamps} of ${member.needed} stamps${member.stamps >= member.needed ? ' · free brew available' : ''}`);
   } catch (e) { notify('error', 'Member not found', e.message); }
 }
@@ -130,6 +133,24 @@ async function pay() {
   notify('success', `Order ${out.queueNumber} paid`, out.change != null ? 'Change ' + money(out.change) : money(out.total));
   await loadQueue();
 }
+async function hold() {
+  if (!cart.length) return;
+  if (!$('#cname').value.trim()) { $('#cname').focus(); throw new Error('Enter the customer name for the ticket'); }
+  const body = { name: $('#cname').value.trim(), orderType: $('#ctype').value, items: cart, hold: true, member: card().member };
+  let p = load('nl-pending', {});
+  if (p.body !== JSON.stringify(body)) p = { body: JSON.stringify(body), key: crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ Math.random() * 16 >> c / 4).toString(16)) };
+  keep('nl-pending', p);
+  const out = await api('/api/staff/pos', body, { 'Idempotency-Key': p.key });
+  keep('nl-pending', {}); cart = []; clearPanel(); renderCart();
+  notify('success', `Ticket ${out.queueNumber} saved`, 'Open it from the list to add items or take payment.');
+  await loadQueue();
+}
+// Shows the congratulations on the customer screen. Automatic ones wait until no order is on it.
+async function congratulate(code) {
+  if (!code && cart.length) return;
+  const c = await api('/api/staff/celebrate', { code: code || null }).catch(() => null);
+  if (c) { screen2.postMessage({ type: 'tier', ...c }); notify('alert', `${c.name} reached ${c.tier.name}`, 'Shown on the customer screen'); }
+}
 // One action at a time, so a double tap cannot send twice.
 const guard = fn => async b => {
   if (working) return;
@@ -140,7 +161,7 @@ const guard = fn => async b => {
 const ask = (label, check) => { const v = prompt(label)?.trim(); return v && check(v) ? v : null; };
 Object.assign(acts, {
   register: () => registerCard(),
-  place: guard(pay), saveEdit: guard(saveEdit), closeEdit, openOrder: b => openOrder(b.dataset.id),
+  place: guard(pay), hold: guard(hold), saveEdit: guard(saveEdit), closeEdit, openOrder: b => openOrder(b.dataset.id),
   quick: b => {
     const p = product(+b.dataset.id);
     cart.push({ productId: p.id, quantity: 1, note: '', options: p.modifierGroups.flatMap(g => g.options.slice(0, g.min).map(o => o.id)) });
@@ -160,12 +181,13 @@ Object.assign(acts, {
 });
 
 function drawQueue() {
-  $('#queue').innerHTML = waiting.length ? `<div class="sites"><b>Site orders to pay (${waiting.length})</b><div>${waiting.map(o =>
-    `<button class="${editing?.id === o.id ? 'on' : ''}" data-act="openOrder" data-id="${esc(o.id)}"><b>${esc(o.queueNumber)}</b> · ${money(o.total)}<small>${esc([o.point, o.customerName].filter(Boolean).join(' · ') || 'QR order')}</small></button>`).join('')}</div></div>` : '';
+  $('#queue').innerHTML = waiting.length ? `<div class="sites"><b>Open tickets and site orders (${waiting.length})</b><div>${waiting.map(o =>
+    `<button class="${editing?.id === o.id ? 'on' : ''}" data-act="openOrder" data-id="${esc(o.id)}"><b>${esc(o.queueNumber)}</b> · ${money(o.total)}<small>${esc([o.point, o.customerName].filter(Boolean).join(' · ') || (o.tab ? 'Ticket' : 'QR order'))}</small></button>`).join('')}</div></div>` : '';
 }
 async function loadQueue() {
   try {
-    waiting = (await api('/api/staff/orders')).filter(o => !o.paid && ['awaiting_confirmation', 'confirmed'].includes(o.status));
+    waiting = (await api('/api/staff/orders')).filter(o => !o.paid && ['awaiting_confirmation', 'confirmed', ...(o.tab ? ['preparing', 'ready'] : [])].includes(o.status));
+    congratulate();
     if (editing && !waiting.some(o => o.id === editing.id)) { toast(`Order ${editing.number} was handled elsewhere`); closeEdit(); }
     drawQueue();
     const p = await api('/api/staff/print-status');

@@ -14,7 +14,7 @@
 <button type="button" class="btn alt" id="switch" hidden>Use a different number</button>
 <form id="join" class="card body" hidden><h2>Join the Club</h2><label>Name<input id="jn" required maxlength="60"></label><label>Mobile number<input id="jm" type="tel" required placeholder="09171234567"></label><label>Email (optional)<input id="je" type="email"></label>
 <label class="opt"><input type="checkbox" required> I agree that the café keeps these details to run my loyalty card.</label><button class="btn">Get my card</button></form></section></main>
-<script src="toast.js"></script><script src="content.js"></script><script src="site.js"></script>
+<script src="toast.js"></script><script src="celebrate.js"></script><script src="content.js"></script><script src="site.js"></script>
 <script>
 (async () => {
   const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -27,11 +27,14 @@
     const m = await r.json(); try { localStorage.setItem('nl-card', token); } catch {}
     const have = Math.min(m.stamps, m.needed), total = m.needed + 1;
     $('#join').hidden = $('#have').hidden = true; $('#switch').hidden = false;
-    $('#card').innerHTML = `<article class="lcard card"><header><b>NEWLANDS<small>Coffee shop</small></b><span class="chip">★ ${m.tier} Member</span></header><div class="body">
+    // Congratulate once per tier on this device.
+    let seen = -1; try { seen = Number(localStorage.getItem('nl-tier-' + m.code) ?? -1); } catch {}
+    if (m.tier.at > seen) { celebrate({ ...m, name: m.name.split(' ')[0] }, { button: 'Back to Loyalty Card →' }); try { localStorage.setItem('nl-tier-' + m.code, m.tier.at); } catch {} }
+    $('#card').innerHTML = `<article class="lcard card"><header><b>NEWLANDS<small>Coffee shop</small></b><span class="chip">★ ${esc(m.tier.name)} Member</span></header><div class="body">
       <h2>${esc(m.name)}</h2><p>Member ID: ${m.code} · ${m.points} pts</p><h3>Buy ${m.needed} drinks, your ${total}th is on us!</h3>
       <div class="row"><b>${m.stamps} of ${m.needed} stamps</b><small>${m.stamps >= m.needed ? '★ Free brew ready!' : m.needed - m.stamps + ' more to your free brew'}</small></div><progress max="${m.needed}" value="${have}">${have}</progress>
       <ol class="stamps">${Array.from({ length: total }, (_, i) => `<li class="${i < have ? 'got' : ''} ${i === m.needed ? 'free' : ''}">${i === m.needed ? '🎁' : i < have ? '☕' : ''}<small>${i + 1}</small></li>`).join('')}</ol>
-      <div class="scan"><b>SHOW AT THE COUNTER BEFORE PAYING</b>${m.qrSvg}<small>${m.code}</small></div></div></article>`;
+      <h3 id="perks">${esc(m.tier.name)} perks</h3><ul>${m.tier.perks.map(p => `<li>${esc(p)}</li>`).join('') || '<li>Stamps on every order</li>'}</ul>${m.next ? `<p><small>Next: ${esc(m.next.name)} at ${m.next.at} pts</small></p>` : ''}<div class="scan"><b>SHOW AT THE COUNTER BEFORE PAYING</b>${m.qrSvg}<small>${m.code}</small></div></div></article>`;
   }
   $('#join').addEventListener('submit', async e => {
     e.preventDefault();

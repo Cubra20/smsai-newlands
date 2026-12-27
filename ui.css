@@ -166,3 +166,9 @@ body.ui-admin aside{min-height:0;overflow-y:auto;gap:.5rem;padding:.8rem .7rem;}
 body.ui-admin .admin-main{min-height:0;overflow-y:auto;}
 body.ui .pager{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;margin:.6rem 0;grid-column:1/-1;} body.ui .pager span{display:flex;flex-wrap:wrap;gap:.3rem;} body.ui .pager button{min-width:38px;min-height:38px;padding:0 .7rem;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;} body.ui .pager button.on{background:var(--rust);color:#fff;} body.ui .pager button:disabled{opacity:.4;}
 @media(max-width:760px){body.ui-admin #manage{grid-template-rows:auto minmax(0,1fr);} body.ui-admin aside{overflow:visible;max-height:40vh;}}
+/* POS menu: the header sits above the ticket panel, and the list stays on screen. */
+body.ui .pbar{position:relative;z-index:60;}
+@media(max-width:699px){body.ui .pbar details{position:static;} body.ui .pbar nav{left:10px;right:10px;top:100%;width:auto;}}
+body.ui #hold{width:100%;min-height:40px;border:1px solid var(--rust);background:#fff;color:var(--rust);border-radius:8px;font-weight:600;cursor:pointer;} body.ui #hold:disabled{opacity:.45;}
+.slides{display:flex;flex-wrap:wrap;gap:.6rem;} .slides figure{margin:0;text-align:center;} .slides img{width:160px;height:100px;object-fit:cover;border-radius:8px;display:block;}
+body.ui .trow{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.5rem;margin-bottom:.6rem;} body.ui .trow textarea{grid-column:1/-1;}

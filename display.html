@@ -6,35 +6,31 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#faf7f2;color:#2b1c12;height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;font-size:clamp(14px,1.3vw,20px)}
-header{display:grid;grid-template-columns:1fr auto 1fr;gap:1em;align-items:center;padding:1em 2em;border-bottom:1px solid #e9e1d6}
-header h1{font-size:1.5em;text-align:center} header>div:last-child{text-align:right} #time{font-size:1.3em;display:block} .live{color:#2f7d4a}
-main{display:grid;grid-template-columns:1fr 1fr;gap:1.6em;padding:1.6em 2em;min-height:0}
-section{display:flex;flex-direction:column;gap:1em;min-height:0}
-.card{background:#fff;border:1px solid #e9e1d6;border-radius:14px;padding:1em 1.4em}
-.order{flex:1} .between{display:flex;justify-content:space-between;align-items:center;gap:1em}
-#lines{flex:1;min-height:0;overflow-y:auto;margin:.6em 0}
-.line{display:flex;gap:1em;align-items:center;border-top:1px solid #e9e1d6;padding:.8em 0} .line>div:last-child{flex:1;min-width:0}
-.ph{width:4.6em;height:4.6em;flex:none;border-radius:8px;background:#efe6da;display:grid;place-items:center;position:relative;overflow:hidden;font-size:1em}
-.ph::before{content:"☕";font-size:2em} .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;color:transparent;font-size:0} .ph img.none{display:none}
-.line b{font-size:1.15em} small{color:#75665a;font-size:.9em;display:block}
-dl div{display:flex;gap:.8em;padding:.2em 0} dt{flex:1;display:flex;gap:.8em} dt::after{content:"";flex:1;border-bottom:1px dashed #d8ccbc;margin-bottom:.35em} dd{font-weight:700}
-.due{text-align:center;background:#f6eee3;border:2px solid #8a4b28;border-radius:14px;padding:1.2em} .due strong{display:block;font-size:3.8em;font-weight:800;line-height:1.2}
-.due h3{color:#8a4b28;font-size:1em} .pill{display:inline-block;background:#e9dac8;color:#6b3818;border-radius:99px;padding:.3em 1em;font-weight:700;margin:.3em}
-.methods{display:flex;flex-wrap:wrap;gap:.6em 2em;margin-top:.5em}
-.promo{background:#f6eee3;display:flex;gap:1.2em;align-items:center} .promo>div:first-child{flex:1} .promo h3{font-size:1.25em}
-.qr{width:7em;text-align:center;flex:none} .qr svg{width:5.5em;height:5.5em}
-.center{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.5em}
-.center strong{font-size:7em;line-height:1.1;color:#8a4b28} .center .qr{width:12em} .center .qr svg{width:11em;height:11em}
-footer{text-align:center;padding:1em;border-top:1px solid #e9e1d6} footer b{display:block;font-size:1.1em}
-@media(min-width:801px){main{padding:1em 2em} section{gap:.6em} section .card{padding:.7em 1.2em} .due{padding:.6em} .due strong{font-size:3.2em} .promo{min-height:0} .qr{width:6.5em} .qr svg{width:4.6em;height:4.6em} .center .qr{width:12em} .center .qr svg{width:10em;height:10em}}
-@media(max-width:800px){body{display:block;height:auto} header{grid-template-columns:1fr auto} header h1{display:none} main{grid-template-columns:1fr;padding:1em}}
+body{font-family:Inter,system-ui,sans-serif;background:#faf6ef;color:#35190c;height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;font-size:clamp(14px,1.25vw,24px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:1em;padding:1em 4vw;border-bottom:1px solid #e9e1d6} header>div:last-child{text-align:right}
+.brand{display:flex;align-items:center;gap:.6em;font:700 1.6em 'Playfair Display',Georgia,serif} .brand img{height:2.6em} .brand small{display:block;font:500 .45em Inter,sans-serif;letter-spacing:.18em;text-transform:uppercase}
+.pill{display:inline-block;background:#f1dfc9;border:1px solid #d9bd93;border-radius:99px;padding:.3em 1em;font-weight:600} small{display:block;color:#75665a}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:2em;padding:1.4em 4vw;min-height:0}
+#d{display:flex;flex-direction:column;gap:.7em;min-height:0;overflow:auto;background:#fff;border:1px solid #e9e1d6;border-radius:18px;padding:1.3em;box-shadow:0 14px 34px -22px #35190c88}
+h2{font:700 1.8em/1.1 'Playfair Display',Georgia,serif} .between{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6em}
+#lines{flex:1;min-height:3em;overflow-y:auto} .row{display:flex;align-items:baseline;gap:.6em;padding:.3em 0} .row span{min-width:0} .row i{flex:1;min-width:1em;border-bottom:1px dashed #d8ccbc} .row>b{white-space:nowrap}
+.sums{border-top:1px dashed #d8ccbc;padding-top:.4em} .grand{font-size:1.5em;font-weight:700;border-top:1px solid #e9e1d6}
+.ready{background:#f6eee3;border-radius:10px;padding:.6em;text-align:center;font-weight:600}
+.promo{display:flex;flex-direction:column;gap:1em;min-height:0;background:#35190c;color:#fff;border-radius:18px;padding:1.1em}
+#stage{position:relative;flex:1;min-height:6em;border-radius:12px;overflow:hidden;background:#f6eee3} #stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s} #stage img.on{opacity:1} #stage img.logo{object-fit:contain;padding:1.5em} #stage:empty{display:grid;place-items:center} #stage:empty::after{content:'☕ NEWLANDS';color:#35190c;font:700 2em Georgia,serif}
+.pitch{display:flex;gap:1em;align-items:center} .pitch>div:first-child{flex:1;min-width:0} .pitch h2{color:#e8b98f;margin:.3em 0;font-size:1.6em} .buy{background:#8a4b28;border-color:#8a4b28}
+.join{flex:none;width:9em;background:#fff;color:#35190c;border-radius:10px;padding:.5em;text-align:center;font-size:.85em} .join img{display:block;width:100%}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.4em} .center strong{font-size:5em;line-height:1.1;color:#8a4b28} .qr{width:10em} .qr svg{width:8em;height:8em}
+footer{text-align:center;padding:.7em;border-top:1px solid #e9e1d6} footer small{font-size:.85em}
+@media(max-width:800px),(orientation:portrait){body{display:block;height:auto} main{grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding:1em} #stage{min-height:14em}}
 </style>
 </head>
 <body>
-<header><div><b id="shop">☕ Newland’s Café</b><small id="address"></small></div><h1>WELCOME · ORDER SUMMARY</h1><div><b id="time"></b><span id="table"></span> <span class="live">● Counter active</span></div></header>
-<main id="d" aria-live="polite"></main>
+<header><div class="brand"><img src="images/logo.png.png" alt="" onerror="this.remove()"><div><b>NEWLANDS</b><small>Coffee shop</small></div></div><div><span class="pill" id="shop">Newland’s Café</span><small id="time"></small></div></header>
+<main><section id="d" aria-live="polite"></section>
+<aside class="promo"><div id="stage"></div><div class="pitch"><div><span class="pill buy" id="buy"></span><h2>Earn Free Brews<br>Every Visit!</h2><p>Show your Coffee Club card to collect stamps.</p></div><div class="join"><b>SCAN TO JOIN OR EARN</b><img src="/api/join-qr" alt="QR code to join the Coffee Club"></div></div></aside></main>
 <footer><b id="msg"></b><small id="foot">Newland’s Café · Every cup helps a student learn</small></footer>
+<script src="celebrate.js"></script>
 <script>
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = n => '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -45,34 +41,43 @@ document.addEventListener('error', e => {
   const list = JSON.parse(im.dataset.next), next = list.shift();
   if (next) { im.dataset.next = JSON.stringify(list); im.src = next; } else im.className = 'none';
 }, true);
-const promo = qr => (shop.promoTitle || qr) ? `<div class="card promo"><div>${shop.promoTitle ? `<h3>${esc(shop.promoTitle)}</h3><p>${esc(shop.promoText)}</p>` : '<h3>Follow your order</h3><p>Scan the code with your phone.</p>'}</div>${qr ? `<div class="qr">${qr}<small>Scan to track order</small></div>` : ''}</div>` : '';
 function draw(m) {
   last = m;
-  const type = m.orderType === 'dine_in' ? 'Dine-in' : 'Pickup', where = [type, m.point].filter(Boolean).map(esc).join(' · ');
-  $('#table').textContent = m.point || '';
+  const type = m.orderType === 'dine_in' ? 'Dine-in' : 'Pickup';
   if (m.type === 'done') {
-    $('#d').innerHTML = `<div class="center"><h2>Payment received. Thank you!</h2><p>Your queue number</p><strong>${esc(m.number)}</strong><p>Total ${money(m.total)}${m.change != null ? ' · Change ' + money(m.change) : ''}</p><div class="qr">${m.qrSvg || ''}<small>Scan to track and rate your order</small></div></div>`;
+    $('#d').innerHTML = `<div class="center"><h2>Thank you!</h2><p>Your queue number</p><strong>${esc(m.number)}</strong><p>Total ${money(m.total)}${m.change != null ? ' · Change ' + money(m.change) : ''}</p><div class="qr">${m.qrSvg || ''}<small>Scan to track and rate your order</small></div></div>`;
     $('#msg').textContent = 'Please claim your receipt. We’ll call your number when it’s ready.';
   } else if (!m.lines.length) {
-    $('#d').innerHTML = `<div class="center"><h2 style="font-size:2.4em">Welcome to ${esc(shop.name || 'Newland’s Café')}</h2><p>Order at the counter, or scan the QR code on your table.</p>${promo('')}</div>`;
+    $('#d').innerHTML = `<div class="center"><h2>Welcome to ${esc(shop.name || 'Newland’s Café')}</h2><p>Order at the counter, or scan the QR code on your table.</p></div>`;
     $('#msg').textContent = '';
   } else {
-    const vat = Number(shop.vatRate) || 0, row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`, count = m.lines.reduce((s, l) => s + l.quantity, 0);
-    $('#d').innerHTML = `<section><div class="card order" style="display:flex;flex-direction:column;min-height:0"><div class="between"><h2>YOUR ORDER</h2><span>(${count} item${count > 1 ? 's' : ''})</span></div><small>${where}</small>
-      <div id="lines">${m.lines.map(l => `<div class="line"><div class="ph">${l.img}</div><div><div class="between"><b>${l.quantity}× ${esc(l.name)}</b><b>${money(l.amount)}</b></div>${[...l.options, l.note && 'Note: ' + l.note].filter(Boolean).map(x => `<small>• ${esc(x)}</small>`).join('')}</div></div>`).join('')}</div>
-      <dl>${row('Subtotal', money(m.subtotal))}${vat ? row(`VAT ${vat}% (included)`, money(m.total * vat / (100 + vat))) : ''}${row('Service charge', money(0))}${row('Discount', money(m.discount))}</dl></div></section>
-      <section><h2>TOTAL &amp; CHECKOUT</h2><div class="due"><h3>TOTAL AMOUNT DUE</h3><strong>${money(m.total)}</strong><span class="pill">${m.number ? 'QUEUE NUMBER: ' + esc(m.number) : 'Queue number after payment'}</span><p>${where} · Pending payment</p></div>
-      <div class="card"><h4>ACCEPTED PAYMENT METHODS</h4><div class="methods"><span>💵 Cash</span><span>💳 Debit / Credit card</span><span>📱 GCash / Maya</span><span>▦ QR Pay</span></div></div>${promo(m.qrSvg)}</section>`;
-    $('#lines').scrollTop = $('#lines').scrollHeight; // keep the newest item in view
-    $('#msg').textContent = 'Thank you for your order! Please pay at the counter and claim your receipt.';
+    const vat = Number(shop.vatRate) || 0, row = (k, v, c = '') => `<div class="row ${c}"><span>${k}</span><i></i><b>${v}</b></div>`;
+    $('#d').innerHTML = `<div class="between"><h2>Your Order</h2><span class="pill">${m.number ? 'Queue ' + esc(m.number) + ' · ' : ''}${type}${m.point ? ' · ' + esc(m.point) : ''}</span></div>
+      <div id="lines">${m.lines.map(l => row(`<b>${l.quantity}x</b> ${esc([l.name, ...l.options, l.note].filter(Boolean).join(' · '))}`, money(l.amount))).join('')}</div>
+      <div class="sums">${row('Subtotal', money(m.subtotal))}${vat ? row(`VAT ${vat}% (included)`, money(m.total * vat / (100 + vat))) : ''}${m.discount ? row('Discount', '−' + money(m.discount)) : ''}${row('Total', money(m.total), 'grand')}</div>
+      <p class="ready">Ready to Pay · ${(shop.paymentMethods || ['cash']).map(x => ({ cash: 'Cash', card: 'Card', gcash: 'GCash/Maya', qrpay: 'QR' })[x]).join(', ')}</p>`;
+    $('#lines').scrollTop = $('#lines').scrollHeight;
+    $('#msg').textContent = 'Thank you for your order!';
   }
 }
+// Admin pictures take turns; with none, the logo is shown.
+let slide = 0, shown = null;
+function carousel() {
+  const list = shop.slides || [], key = list.join();
+  if (key !== shown) { shown = key; slide = 0; $('#stage').innerHTML = (list.length ? list : ['images/logo.png.png']).map((u, i) => `<img src="${esc(u)}" alt="" onerror="this.remove()" class="${i ? '' : 'on'} ${list.length ? '' : 'logo'}">`).join(''); return; }
+  const all = $('#stage').children;
+  if (all.length > 1) { all[slide].classList.remove('on'); slide = (slide + 1) % all.length; all[slide].classList.add('on'); }
+}
+setInterval(carousel, 6000);
 const channel = new BroadcastChannel('nl-pos');
-channel.onmessage = e => { if (e.data?.type) draw(e.data); };
+channel.onmessage = e => {
+  if (e.data?.type === 'tier') celebrate(e.data, { ms: 12000 });
+  else if (e.data?.type) { if (e.data.type === 'done' || e.data.lines?.length) document.querySelector('.cele')?.remove(); draw(e.data); }
+};
 async function load() {
   try {
     shop = (await (await fetch('/api/shops/1/menu')).json()).shop;
-    $('#shop').textContent = '☕ ' + shop.name; $('#address').textContent = shop.address; draw(last);
+    $('#shop').textContent = shop.name; $('#buy').textContent = `Buy ${shop.needed}, get the ${shop.needed + 1}th free`; carousel(); draw(last);
   } catch {}
 }
 const clock = () => $('#time').textContent = new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });

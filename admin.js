@@ -94,9 +94,13 @@ function csv() {
 }
 const views = {
   Loyalty: () => {
-    const m = club.members, r = club.rules, n = t => m.filter(x => x.tier === t).length, tile = (a, b, c = '') => `<div class="card2"><small>${a}</small><h2>${b}</h2><small>${c}</small></div>`;
-    return head('Customers & Loyalty', 'Coffee Club members, stamp cards and rewards', action('+ Add member', () => memberForm(), 'primary') + action('Loyalty rules', () => edit('Loyalty rules', [['needed', 'Stamps for a free brew', 'number', r.needed], ['silver', 'Silver after (total stamps)', 'number', r.silver], ['gold', 'Gold after (total stamps)', 'number', r.gold], ['pesosPerPoint', 'Pesos per point', 'number', r.pesosPerPoint]], b => api('/website', 'PATCH', { loyalty: b })), 'ghost') + action('Export CSV', csv, 'ghost'))
-      + `<div class="tiles">${tile('Members', m.length)}${tile('Stamps awarded', m.reduce((s, x) => s + x.lifetime, 0))}${tile('Free brews claimed', m.reduce((s, x) => s + x.redeemed, 0))}${tile('Tiers', `Gold ${n('Gold')}`, `Silver ${n('Silver')} · Bronze ${n('Bronze')}`)}</div>
+    const m = club.members, r = club.rules, n = t => m.filter(x => x.tier === t).length, list = [...r.tiers].sort((a, b) => a.at - b.at), tile = (a, b, c = '') => `<div class="card2"><small>${a}</small><h2>${b}</h2><small>${c}</small></div>`;
+    return head('Customers & Loyalty', 'Coffee Club members, stamp cards and rewards', action('+ Add member', () => memberForm(), 'primary') + action('Export CSV', csv, 'ghost'))
+      + `<div class="tiles">${tile('Members', m.length)}${tile('Stamps awarded', m.reduce((s, x) => s + x.lifetime, 0))}${tile('Free brews claimed', m.reduce((s, x) => s + x.redeemed, 0))}${tile('Tiers', list.length, list.map(t => `${esc(t.name)} ${n(t.name)}`).join(' · '))}</div>
+      <form id="rules" class="card2"><h3>Loyalty rules and tier rewards</h3><div class="cols"><label>Stamps for a free drink<input name="needed" type="number" min="1" max="30" value="${r.needed}"></label><label>Pesos spent per point<input name="pesosPerPoint" type="number" min="1" value="${r.pesosPerPoint}"></label></div>
+      <p>One tier must start at 0 points. Clear a name to remove a tier; save to get another empty row. Rewards are one per line and are given by your staff.</p>${[...list, {}].map(t => `<div class="trow"><input name="t_name" maxlength="30" placeholder="New tier name" aria-label="Tier name" value="${esc(t.name)}"><input name="t_at" type="number" min="0" placeholder="Points needed" aria-label="Points needed" value="${t.at ?? ''}">
+        <select name="t_style" aria-label="Medal color">${['bronze', 'silver', 'gold', 'other'].map(x => `<option ${t.style === x ? 'selected' : ''}>${x}</option>`).join('')}</select><textarea name="t_perks" rows="3" placeholder="Rewards, one per line" aria-label="Rewards">${esc((t.perks || []).join('\n'))}</textarea></div>`).join('')}
+      ${data.me.role === 'admin' ? '<button class="primary">Save rules</button>' : '<p>Only an admin can save.</p>'}</form>
       <input id="psearch" type="search" placeholder="Search by name, ID, mobile, email or tier" aria-label="Search members" value="${esc(find)}"><div class="card2" id="profile"></div><div class="card2">` + table(['Member', 'ID & contact', 'Tier', 'Stamps', 'Points', 'Last visit', ''], m.map(x => [`<b data-cat="">${esc(x.name)}</b>${x.active ? '' : ' (off)'}`, `${x.code}<br><small>${esc(x.mobile)} ${esc(x.email)}</small>`, x.tier,
         `${x.stamps}/${r.needed}<br><progress max="${r.needed}" value="${Math.min(x.stamps, r.needed)}"></progress>`, x.points, x.last_visit ? new Date(x.last_visit).toLocaleDateString('en-PH') : '–', btn('View', () => run(() => profile(x)))])) + '</div>';
   },
@@ -106,6 +110,8 @@ const views = {
       <h3>Events</h3>${rows('events', s.events || [], [['date', 'Date and time'], ['title', 'Title'], ['text', 'Description'], ['price', 'Price or Free']])}<h3>Baristas</h3>${rows('team', s.team || [], [['name', 'Name'], ['role', 'Role']])}
       <h3>Questions and answers</h3>${rows('faq', (s.faq || []).map(([q, a]) => ({ q, a })), [['q', 'Question'], ['a', 'Answer']])}<h3>Social links</h3>${rows('social', s.social || [], [['name', 'Name'], ['url', 'https://…']])}
       <p>Clear a row’s first fields to remove it. Save to get more empty rows. Only publish names and photos of students with the school’s permission.</p>${admin ? '<button class="primary">Save website</button>' : '<p>Only an admin can save.</p>'}</form>
+      <div class="card2"><h3>Customer screen pictures</h3><p>Shown as a slideshow at the counter. The logo is used when there are none. Up to 10, landscape, 3 MB each.</p><div class="slides">${web.slides.map((u, i) => `<figure><img src="${esc(u)}" alt="Slide ${i + 1}">${btn('Remove', () => run(async () => { await api('/slides/' + i, 'DELETE', {}); await refresh(); }))}</figure>`).join('')}</div>
+        <label>Add a picture<input type="file" id="slide" accept="image/jpeg,image/png,image/webp"></label></div>
       <div class="card2"><h3>Customer ratings</h3>${table(['Order', 'Rating', 'Comment', 'Website'], web.feedback.map(f => [esc(f.queue_number), `${f.rating}★${f.shop_rating ? ` / shop ${f.shop_rating}★` : ''}`, esc(f.comment), f.public_ok && f.comment ? btn(f.approved ? 'Shown · hide' : 'Show', () => run(async () => { await api('/feedback/' + f.order_id, 'PATCH', { approved: !f.approved }); await refresh(); })) : '<small>No permission</small>']))}</div>`;
   },
   Dashboard: () => {
@@ -192,6 +198,16 @@ function render() {
   if (tab === 'Products' || tab === 'Loyalty') filterRows();
 }
 async function refresh() { [data, over, club, web] = await Promise.all([api('/data'), api('/overview'), api('/members'), api('/website')]); render(); }
+document.addEventListener('change', e => {
+  if (e.target.id === 'slide' && e.target.files[0]) run(async () => { await api('/slides', 'POST', e.target.files[0]); await refresh(); notify('success', 'Picture added'); });
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'rules') return;
+  e.preventDefault();
+  const f = new FormData(e.target), [names, ats, styles, perks] = ['t_name', 't_at', 't_style', 't_perks'].map(k => f.getAll(k));
+  const tiers = names.map((name, i) => ({ name: name.trim(), at: Number(ats[i]), style: styles[i], perks: perks[i].split('\n').map(x => x.trim()).filter(Boolean) })).filter(t => t.name);
+  run(async () => { await api('/website', 'PATCH', { loyalty: { needed: Number(f.get('needed')), pesosPerPoint: Number(f.get('pesosPerPoint')), tiers } }); await refresh(); notify('success', 'Loyalty rules saved'); });
+});
 document.addEventListener('input', e => { if (e.target.id === 'psearch') { find = e.target.value.toLowerCase(); filterRows(); } });
 document.addEventListener('submit', e => {
   if (e.target.id === 'webform') {
