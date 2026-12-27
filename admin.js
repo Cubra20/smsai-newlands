@@ -73,7 +73,39 @@ function filterRows() {
   }
   for (const b of document.querySelectorAll('[data-chip]')) b.classList.toggle('on', b.dataset.chip === cat);
 }
+let club, web;
+const rows = (name, list, cols) => Array.from({ length: list.length + 2 }, (_, i) => `<div class="drow">${cols.map(([k, label]) => `<input data-list="${name}" data-row="${i}" data-key="${k}" placeholder="${label}" aria-label="${label}" value="${esc(list[i]?.[k])}">`).join('')}</div>`).join('');
+const readRows = (name, key) => { const out = []; for (const el of document.querySelectorAll(`[data-list="${name}"]`)) (out[el.dataset.row] ||= {})[el.dataset.key] = el.value.trim(); return out.filter(r => r[key]); };
+const memberForm = m => edit(m ? 'Edit member' : 'Add member', [['name', 'Name', 'text', m?.name], ['mobile', 'Mobile (09…)', 'text', m?.mobile], ['email', 'Email (optional)', 'email', m?.email], ...(m ? [['active', 'Active', 'select', m.active, yes]] : [])], b => save('/members', m, b));
+async function profile(m) {
+  const d = await api('/members/' + m.id), stamp = action => { const note = prompt(action === 'add' ? 'Reason for adding a stamp' : 'Note for this redemption')?.trim(); if (note) run(async () => { await api(`/members/${m.id}/stamps`, 'POST', { action, note }); await refresh(); }); };
+  $('#profile').innerHTML = `<div class="between"><h3>${esc(m.name)} · ${m.code}</h3>${btn('✕', () => $('#profile').innerHTML = '')}</div><p>${m.tier} member · ${m.stamps}/${club.rules.needed} stamps · ${m.points} pts</p>
+    <p>${btn('+ Add stamp', () => stamp('add'))} ${btn('Redeem free brew', () => stamp('redeem'))} ${btn('Edit profile', () => memberForm(m))} ${btn('Copy card link', () => navigator.clipboard.writeText(d.cardUrl).then(() => notify('dark', 'Card link copied')))}</p>
+    <h4>Recent activity</h4>${d.events.map(e => `<p><small>${new Date(e.created_at).toLocaleString('en-PH')}</small><br>${e.type} ${e.stamps > 0 ? '+' : ''}${e.stamps} stamp ${esc(e.note)}</p>`).join('') || '<p>No activity yet.</p>'}`;
+  $('#profile').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function csv() {
+  // A leading apostrophe stops spreadsheet programs from running a name as a formula.
+  const cell = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  const out = [['ID', 'Name', 'Mobile', 'Email', 'Tier', 'Stamps', 'Points'], ...club.members.map(m => [m.code, m.name, m.mobile, m.email, m.tier, m.stamps, m.points])].map(r => r.map(cell).join(',')).join('\n');
+  Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([out], { type: 'text/csv' })), download: 'members.csv' }).click();
+}
 const views = {
+  Loyalty: () => {
+    const m = club.members, r = club.rules, n = t => m.filter(x => x.tier === t).length, tile = (a, b, c = '') => `<div class="card2"><small>${a}</small><h2>${b}</h2><small>${c}</small></div>`;
+    return head('Customers & Loyalty', 'Coffee Club members, stamp cards and rewards', action('+ Add member', () => memberForm(), 'primary') + action('Loyalty rules', () => edit('Loyalty rules', [['needed', 'Stamps for a free brew', 'number', r.needed], ['silver', 'Silver after (total stamps)', 'number', r.silver], ['gold', 'Gold after (total stamps)', 'number', r.gold], ['pesosPerPoint', 'Pesos per point', 'number', r.pesosPerPoint]], b => api('/website', 'PATCH', { loyalty: b })), 'ghost') + action('Export CSV', csv, 'ghost'))
+      + `<div class="tiles">${tile('Members', m.length)}${tile('Stamps awarded', m.reduce((s, x) => s + x.lifetime, 0))}${tile('Free brews claimed', m.reduce((s, x) => s + x.redeemed, 0))}${tile('Tiers', `Gold ${n('Gold')}`, `Silver ${n('Silver')} · Bronze ${n('Bronze')}`)}</div>
+      <input id="psearch" type="search" placeholder="Search by name, ID, mobile, email or tier" aria-label="Search members" value="${esc(find)}"><div class="card2" id="profile"></div><div class="card2">` + table(['Member', 'ID & contact', 'Tier', 'Stamps', 'Points', 'Last visit', ''], m.map(x => [`<b data-cat="">${esc(x.name)}</b>${x.active ? '' : ' (off)'}`, `${x.code}<br><small>${esc(x.mobile)} ${esc(x.email)}</small>`, x.tier,
+        `${x.stamps}/${r.needed}<br><progress max="${r.needed}" value="${Math.min(x.stamps, r.needed)}"></progress>`, x.points, x.last_visit ? new Date(x.last_visit).toLocaleDateString('en-PH') : '–', btn('View', () => run(() => profile(x)))])) + '</div>';
+  },
+  Website: () => {
+    const s = web.site, admin = data.me.role === 'admin';
+    return head('Website', 'What customers see on the public site. Opening hours are under Settings.') + `<form id="webform" class="card2"><div class="cols"><label>Phone<input name="phone" value="${esc(s.phone)}"></label><label>Email<input name="email" value="${esc(s.email)}"></label><label>Google review link<input name="review_url" value="${esc(web.review_url)}"></label></div>
+      <h3>Events</h3>${rows('events', s.events || [], [['date', 'Date and time'], ['title', 'Title'], ['text', 'Description'], ['price', 'Price or Free']])}<h3>Baristas</h3>${rows('team', s.team || [], [['name', 'Name'], ['role', 'Role']])}
+      <h3>Questions and answers</h3>${rows('faq', (s.faq || []).map(([q, a]) => ({ q, a })), [['q', 'Question'], ['a', 'Answer']])}<h3>Social links</h3>${rows('social', s.social || [], [['name', 'Name'], ['url', 'https://…']])}
+      <p>Clear a row’s first fields to remove it. Save to get more empty rows. Only publish names and photos of students with the school’s permission.</p>${admin ? '<button class="primary">Save website</button>' : '<p>Only an admin can save.</p>'}</form>
+      <div class="card2"><h3>Customer ratings</h3>${table(['Order', 'Rating', 'Comment', 'Website'], web.feedback.map(f => [esc(f.queue_number), `${f.rating}★${f.shop_rating ? ` / shop ${f.shop_rating}★` : ''}`, esc(f.comment), f.public_ok && f.comment ? btn(f.approved ? 'Shown · hide' : 'Show', () => run(async () => { await api('/feedback/' + f.order_id, 'PATCH', { approved: !f.approved }); await refresh(); })) : '<small>No permission</small>']))}</div>`;
+  },
   Dashboard: () => {
     const { stats, compare, hours, top, recent, reviews, rating } = over;
     const delta = (now, before, label) => before > 0 ? `<em class="${now >= before ? 'up' : 'down'}">${now >= before ? '+' : ''}${Math.round((now - before) / before * 100)}%</em> vs ${label}` : `No data for ${label}`;
@@ -146,7 +178,7 @@ const views = {
   },
 };
 
-const NAV = [['Dashboard', 'Dashboard'], ['Products', 'Menu Management'], ['Orders', 'Orders & History'], ['QR codes', 'QR Codes'], ['Staff', 'Staff & Access'], ['Reports', 'Reports'], ['Shop', 'Settings']];
+const NAV = [['Dashboard', 'Dashboard'], ['Products', 'Menu Management'], ['Orders', 'Orders & History'], ['Loyalty', 'Customers & Loyalty'], ['Website', 'Website'], ['QR codes', 'QR Codes'], ['Staff', 'Staff & Access'], ['Reports', 'Reports'], ['Shop', 'Settings']];
 function render() {
   buttons = [];
   const section = ['Categories', 'Choices'].includes(tab) ? 'Products' : tab, title = NAV.find(n => n[0] === section)[1];
@@ -155,11 +187,18 @@ function render() {
   $('#today').textContent = data.shop.name + ' · ' + new Date().toLocaleDateString('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' });
   $('#me').textContent = `${data.me.name} · ${data.me.role}`;
   $('#view').innerHTML = views[tab]();
-  if (tab === 'Products') filterRows();
+  if (tab === 'Products' || tab === 'Loyalty') filterRows();
 }
-async function refresh() { [data, over] = await Promise.all([api('/data'), api('/overview')]); render(); }
+async function refresh() { [data, over, club, web] = await Promise.all([api('/data'), api('/overview'), api('/members'), api('/website')]); render(); }
 document.addEventListener('input', e => { if (e.target.id === 'psearch') { find = e.target.value.toLowerCase(); filterRows(); } });
 document.addEventListener('submit', e => {
+  if (e.target.id === 'webform') {
+    e.preventDefault();
+    const f = e.target.elements;
+    const site = { phone: f.phone.value, email: f.email.value, events: readRows('events', 'title'), team: readRows('team', 'name'), faq: readRows('faq', 'q').map(r => [r.q, r.a]), social: readRows('social', 'name') };
+    run(async () => { await api('/website', 'PATCH', { site, review_url: f.review_url.value }); await refresh(); notify('success', 'Website saved'); });
+    return;
+  }
   if (e.target.id !== 'settings') return;
   e.preventDefault();
   const f = new FormData(e.target), body = Object.fromEntries(f);

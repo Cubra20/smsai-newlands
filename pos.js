@@ -9,6 +9,7 @@ const due = () => Math.max(0, Math.round((subtotal() - offAmount()) * 100) / 100
 
 $('#drawer').innerHTML = `<h3 id="title">New order</h3>
   <div class="who"><select id="ctype" aria-label="Order type"></select><input id="cname" maxlength="40" placeholder="Customer name" aria-label="Customer name"></div>
+  <div class="who"><input id="mcode" placeholder="Scan or type member ID" aria-label="Member ID"><label id="rlab" hidden><input type="checkbox" id="redeem"> Free brew</label></div>
   <div id="cart"></div>
   <div class="tools"><select id="disc" aria-label="Discount"></select><button data-act="custom">+ Custom item</button><button data-act="void">Void ticket</button></div>
   <dl id="sums"></dl>
@@ -68,7 +69,20 @@ async function loadTill() {
 
 const context = () => ({ orderType: $('#ctype').value, point: editing?.point || '', number: editing?.number || '', qrSvg: editing?.qrSvg || '' });
 $('#ctype').addEventListener('change', () => renderCart());
-const clearPanel = () => { off = null; $('#cash').value = $('#cname').value = ''; $('#pay').value = till.methods[0]; };
+const card = () => ({ member: member?.code || null, redeem: !!member && $('#redeem').checked });
+let member = null;
+async function lookup() {
+  const code = $('#mcode').value.trim().toUpperCase(); member = null; $('#rlab').hidden = true; $('#redeem').checked = false;
+  if (!code) return;
+  try {
+    member = { ...await api('/api/staff/members/' + encodeURIComponent(code)), code };
+    $('#rlab').hidden = member.stamps < member.needed;
+    notify('success', member.name, `${member.stamps} of ${member.needed} stamps${member.stamps >= member.needed ? ' · free brew available' : ''}`);
+  } catch (e) { notify('error', 'Member not found', e.message); }
+}
+$('#mcode').addEventListener('change', lookup);
+$('#redeem').addEventListener('change', () => notify('info', $('#redeem').checked ? 'Free brew will be applied' : 'Free brew removed', 'The most expensive drink is taken off when you pay.'));
+const clearPanel = () => { member = null; $('#mcode').value = ''; $('#rlab').hidden = true; $('#redeem').checked = false; off = null; $('#cash').value = $('#cname').value = ''; $('#pay').value = till.methods[0]; };
 function closeEdit() { if (!editing) return; cart = editing.walkIn; editing = null; clearPanel(); renderCart(); drawQueue(); }
 function openOrder(id) {
   const o = waiting.find(x => x.id === id);
@@ -93,16 +107,17 @@ async function saveEdit() {
 async function pay() {
   if (!cart.length) return;
   const payment = $('#pay').value, cash = Number($('#cash').value);
-  if (payment === 'cash' && !(cash >= due())) throw new Error('Enter the cash received: at least ' + money(due()));
+  if (card().redeem && !confirm('Use the free brew? The most expensive drink will be taken off.')) return;
+  if (payment === 'cash' && !card().redeem && !(cash >= due())) throw new Error('Enter the cash received: at least ' + money(due()));
   if (payment !== 'cash' && !confirm(`Has the ${money(due())} payment been received on your terminal or phone?`)) return;
   const where = context();
   let out;
   if (editing) {
     await saveEdit();
-    out = await api(`/api/staff/orders/${editing.id}/pay`, { revision: editing.revision, payment, cash: payment === 'cash' ? cash : 0, discount: off?.id || null });
+    out = await api(`/api/staff/orders/${editing.id}/pay`, { revision: editing.revision, payment, cash: payment === 'cash' ? cash : 0, discount: off?.id || null, ...card() });
     closeEdit();
   } else {
-    const body = { name: $('#cname').value.trim() || null, orderType: $('#ctype').value, items: cart, payment, discount: off?.id || null };
+    const body = { name: $('#cname').value.trim() || null, orderType: $('#ctype').value, items: cart, payment, discount: off?.id || null, ...card() };
     // Retrying the same sale keeps the same key, so it cannot be charged twice.
     let p = load('nl-pending', {});
     if (p.body !== JSON.stringify(body)) p = { body: JSON.stringify(body), key: crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ Math.random() * 16 >> c / 4).toString(16)) };

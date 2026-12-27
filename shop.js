@@ -108,7 +108,8 @@ async function place() {
   if (!cart.length) return toast('Add something to your order first');
   const mobile = $('#cmobile').value.replace(/[\s-]/g, '');
   if (mobile && !/^(\+63|0)9\d{9}$/.test(mobile)) return toast('Enter a mobile number like 09171234567, or leave it empty');
-  const body = { qr: POS ? null : load('nl-qr', null), name: $('#cname').value.trim() || null, mobile: mobile || null, smsOptIn: !POS && !!$('#smsok')?.checked, orderType: $('#ctype').value, note: $('#onote')?.value.trim() || '', items: cart };
+  let card = null; try { card = localStorage.getItem('nl-card'); } catch {}
+  const body = { memberToken: POS ? null : card, qr: POS ? null : load('nl-qr', null), name: $('#cname').value.trim() || null, mobile: mobile || null, smsOptIn: !POS && !!$('#smsok')?.checked, orderType: $('#ctype').value, note: $('#onote')?.value.trim() || '', items: cart };
   if (POS) {
     body.payment = $('#pay').value;
     const due = cart.reduce((s, l) => s + unit(l) * l.quantity, 0);

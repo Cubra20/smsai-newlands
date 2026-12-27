@@ -8,7 +8,7 @@ const { createOrder, setStatus, ITEMS, sha, fail, editOrder, payOrder, tokenFor 
 
 const id = z.coerce.number().int().positive().max(2147483647);
 const text = max => z.string().trim().min(1).max(max);
-const Order = z.object({ smsOptIn: z.boolean().default(false), qr: z.string().max(40).nullable().default(null), name: text(40).nullable().default(null), mobile: z.string().regex(/^(\+63|0)9\d{9}$/).nullable().default(null),
+const Order = z.object({ memberToken: z.string().max(60).nullable().default(null), smsOptIn: z.boolean().default(false), qr: z.string().max(40).nullable().default(null), name: text(40).nullable().default(null), mobile: z.string().regex(/^(\+63|0)9\d{9}$/).nullable().default(null),
   orderType: z.enum(['pickup', 'dine_in']), note: z.string().trim().max(200).default(''),
   items: z.array(z.object({ productId: id, quantity: z.number().int().min(1).max(20), options: z.array(id).max(10).default([]), note: z.string().trim().max(100).default('') }).strict()).min(1).max(20) }).strict();
 const money = z.number().min(0).max(100000).multipleOf(0.01);
@@ -72,7 +72,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   });
   app.use(express.json({ limit: '20kb' }));
   // The public website never exposes staff routes, and the staff app takes no public orders.
-  const STAFF_API = /^\/api\/(staff|admin|print)(\/|$)/i, PUBLIC_API = /^\/api\/(track|messages|subscribe)(\/|$)|^\/api\/shops\/[^/]+\/(orders|calls)/i;
+  const STAFF_API = /^\/api\/(staff|admin|print)(\/|$)/i, PUBLIC_API = /^\/api\/(track|messages|subscribe|loyalty|site)(\/|$)|^\/api\/shops\/[^/]+\/(orders|calls)/i;
   app.use((req, res, next) => next((mode === 'web' && STAFF_API.test(req.path)) || (mode === 'staff' && PUBLIC_API.test(req.path)) ? fail(404, 'Not found') : undefined));
   const limit = (max, minutes, more) => rateLimit({ windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please wait a moment.' }, ...more });
   // CSRF defence in addition to the SameSite cookie.
@@ -157,18 +157,19 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
 
   app.post('/api/track/feedback', limit(100, 10), async (req, res) => {
     const stars = z.number().int().min(1).max(5);
-    const f = z.object({ rating: stars, shopRating: stars.nullable().default(null), comment: z.string().trim().max(400).default('') }).strict().parse(req.body);
+    const f = z.object({ rating: stars, shopRating: stars.nullable().default(null), comment: z.string().trim().max(400).default(''), publicOk: z.boolean().default(false) }).strict().parse(req.body);
     const o = (await pool.query("select id from orders where token_hash=$1 and status='completed'", [sha(req.get('X-Tracking-Token') || '')])).rows[0];
     if (!o) throw fail(409, 'You can rate an order after it is completed');
-    await pool.query('insert into feedback(order_id,rating,shop_rating,comment) values($1,$2,$3,$4) on conflict do nothing', [o.id, f.rating, f.shopRating, f.comment]);
-    res.status(201).json({ ok: true });
+    await pool.query('insert into feedback(order_id,rating,shop_rating,comment,public_ok) values($1,$2,$3,$4,$5) on conflict do nothing', [o.id, f.rating, f.shopRating, f.comment, f.publicOk]);
+    res.status(201).json({ ok: true, reviewUrl: (await pool.query('select review_url from shops where id=1')).rows[0].review_url });
   });
 
   app.post('/api/staff/pos', auth(), async (req, res) => {
-    const { payment, discount, items, ...rest } = req.body;
+    const { payment, discount, items, member, redeem, ...rest } = req.body;
+    const card = { member: z.string().max(20).nullable().default(null).parse(member), redeem: redeem === true };
     const order = { ...Order.omit({ items: true }).parse(rest), items: StaffItems.parse(items) };
     const out = await createOrder(req.user.shop_id, z.string().uuid().parse(req.get('Idempotency-Key')), order,
-      { userId: req.user.id, payment: await accepted(req.user.shop_id, Method.parse(payment)), discount: Discount.parse(discount) });
+      { userId: req.user.id, payment: await accepted(req.user.shop_id, Method.parse(payment)), discount: Discount.parse(discount), ...card });
     if (!out.duplicate) changed(req.user.shop_id);
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     res.status(201).json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
@@ -182,9 +183,9 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
     res.json(out);
   });
   app.post('/api/staff/orders/:id/pay', auth(), async (req, res) => {
-    const b = z.object({ revision: z.number().int(), payment: Method, discount: Discount, cash: z.number().min(0).max(1000000).default(0) }).strict().parse(req.body);
+    const b = z.object({ revision: z.number().int(), payment: Method, discount: Discount, member: z.string().max(20).nullable().default(null), redeem: z.boolean().default(false), cash: z.number().min(0).max(1000000).default(0) }).strict().parse(req.body);
     await accepted(req.user.shop_id, b.payment);
-    const out = await payOrder(req.user, orderId(req), b.revision, b.payment, b.cash, b.discount);
+    const out = await payOrder(req.user, orderId(req), b.revision, b.payment, b.cash, b.discount, b.member, b.redeem);
     changed(req.user.shop_id);
     const site = process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
     res.json({ ...out, qrSvg: await require('qrcode').toString(`${site}/track.html#${out.token}`, { type: 'svg', margin: 2 }) });
@@ -220,6 +221,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   app.get('/api/staff/print-status', auth(), async (req, res) => res.json((await pool.query(`select count(*)::int stuck,max(error) error from print_jobs where shop_id=$1
     and created_at>now()-interval '10 minutes' and (status='failed' or (status='pending' and created_at<now()-interval '20 seconds'))`, [req.user.shop_id])).rows[0]));
 
+  require('./loyalty').routes(app, auth, limit);
   app.post('/api/subscribe', limit(5, 10), async (req, res) => {
     const { email } = z.object({ email: z.string().email().max(120) }).strict().parse(req.body);
     await pool.query('insert into subscribers(email) values(lower($1)) on conflict do nothing', [email]);
@@ -300,7 +302,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
 
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
-  const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'order.html', 'order.js', 'order.css', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
+  const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'loyalty.html', 'order.html', 'order.js', 'order.css', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
   const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js'];
   const BOTH = ['style.css', 'app.css', 'theme.css', 'ui.css', 'toast.js', 'shop.js'];
   if (mode === 'staff') app.get(['/', '/index.html'], (req, res) => res.redirect('/manage.html'));

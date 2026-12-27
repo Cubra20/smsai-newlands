@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { tx } = require('./db');
+const loyalty = () => require('./loyalty');
 const queuePrint = (...a) => require('./print').queuePrint(...a);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -77,11 +78,11 @@ async function editOrder(user, id, revision, items) {
   });
 }
 
-async function payOrder(user, id, revision, payment, cash, off) {
+async function payOrder(user, id, revision, payment, cash, off, member, redeem) {
   return tx(async c => {
     const o = await openOrder(c, user, id, revision);
     const less = await discount(c, user.id, id, off);
-    o.total = ((cents(o.total) - less) / 100).toFixed(2);
+    o.total = ((cents(o.total) - less - await loyalty().attach(c, user, id, member, redeem)) / 100).toFixed(2);
     if (payment === 'cash' && !(cents(cash) >= cents(o.total))) throw fail(400, `Cash received is less than ${o.total}`);
     const q = (await c.query("update orders set paid_at=now(),payment_method=$2,status='confirmed',revision=revision+1 where id=$1 returning queue_number", [id, payment])).rows[0];
     await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,'confirmed',$2,$3)", [id, user.id, 'Paid: ' + payment]);
@@ -123,8 +124,10 @@ async function createOrder(shopId, key, body, counter) {
     await c.query('insert into order_status_history(order_id,status,actor) values($1,$2,$3)', [id, status, counter?.userId]);
     if (body.smsOptIn && body.mobile) await c.query('update orders set sms_opt_in=true where id=$1', [id]);
     let off = 0;
+    if (body.memberToken) await c.query('update orders set member_id=(select id from members where token_hash=$2 and shop_id=$3 and active) where id=$1', [id, sha(body.memberToken), shopId]);
     if (counter) {
       off = await discount(c, counter.userId, id, counter.discount);
+      off += await loyalty().attach(c, { id: counter.userId, shop_id: shopId }, id, counter.member, counter.redeem);
       await queuePrint(c, shopId, id);
       if (counter.payment === 'cash') await drawer(c, id);
     }
@@ -147,6 +150,8 @@ async function setStatus(user, id, status, reason) {
       if (!reason) throw fail(400, 'A reason is required');
       await c.query(`update products p set stock=p.stock+x.q from (select product_id,sum(quantity)::int q from order_items where order_id=$1 group by product_id) x where p.id=x.product_id`, [id]);
     }
+    if (status === 'completed') await loyalty().earn(c, id);
+    if (['rejected', 'cancelled'].includes(status)) await loyalty().giveBack(c, id);
     await c.query('update orders set status=$2 where id=$1', [id, status]);
     await c.query('insert into order_status_history(order_id,status,actor,reason) values($1,$2,$3,$4)', [id, status, user.id, reason]);
     if (status === 'ready') await c.query("insert into notification_outbox(order_id,event,channel) values($1,'ready_for_pickup','push') on conflict do nothing", [id]);

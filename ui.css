@@ -151,3 +151,5 @@ body.ui-pos #disc{min-height:36px!important;padding:.2rem .4rem!important;}
   body.ui-pos{padding-bottom:70px;}
   body.ui-admin aside{gap:.4rem;padding:.6rem;} body.ui-admin .mecard{display:flex;justify-content:space-between;align-items:center;}
 }
+body.ui #rlab{display:flex;align-items:center;gap:.4rem;margin:0;white-space:nowrap;} body.ui #rlab input{width:auto!important;min-height:0;}
+body.ui #webform .drow{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
