@@ -65,6 +65,8 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   const unlisten = () => { if (!screens.size && listener) { listener.then(c => c?.end()); listener = null; } };
   app.set('trust proxy', Number(process.env.TRUST_PROXY || 0));
   app.disable('x-powered-by');
+  // Plain-HTTP visitors are sent to HTTPS in production (the host's proxy says which was used).
+  app.use((req, res, next) => process.env.NODE_ENV === 'production' && req.get('x-forwarded-proto') === 'http' ? res.redirect(308, `https://${req.get('host')}${req.originalUrl}`) : next());
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" });
     if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000');
@@ -75,6 +77,19 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   const STAFF_API = /^\/api\/(staff|admin|print)(\/|$)/i, PUBLIC_API = /^\/api\/(track|messages|subscribe|loyalty|site)(\/|$)|^\/api\/shops\/[^/]+\/(orders|calls)/i;
   app.use((req, res, next) => next((mode === 'web' && STAFF_API.test(req.path)) || (mode === 'staff' && PUBLIC_API.test(req.path)) ? fail(404, 'Not found') : undefined));
   const limit = (max, minutes, more) => rateLimit({ windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please wait a moment.' }, ...more });
+  // A generous ceiling per address: a whole café shares one, and staff screens poll.
+  app.use('/api', limit(3000, 1, { skip: req => req.path.startsWith('/print') }));
+  // The menu and website data are read far more than they change: kept for 5 seconds, dropped on any write.
+  const cache = new Map();
+  app.use('/api', (req, res, next) => {
+    if (req.method !== 'GET') { cache.clear(); res.on('finish', () => cache.clear()); return next(); }
+    if (!/^\/(site|shops\/\d+\/menu)$/.test(req.path)) return next();
+    const hit = cache.get(req.path);
+    if (hit && hit.until > Date.now()) return res.set({ 'Cache-Control': 'no-store', 'X-Cache': 'hit' }).type('json').send(hit.body);
+    const send = res.json.bind(res);
+    res.json = body => { if (res.statusCode === 200 && cache.size < 50) cache.set(req.path, { body: JSON.stringify(body), until: Date.now() + 5000 }); return send(body); };
+    next();
+  });
   // CSRF defence in addition to the SameSite cookie.
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -314,12 +329,17 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   for (const f of [...BOTH, ...(mode !== 'staff' ? WEB : []), ...(mode !== 'web' ? STAFF : [])])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   // The photo folder may be spelled Images or images: hosted servers treat those as different.
-  app.use('/images', express.static(path.join(root, 'Images')), express.static(path.join(root, 'images')));
+  app.use('/images', express.static(path.join(root, 'Images'), { maxAge: '1d' }), express.static(path.join(root, 'images'), { maxAge: '1d' }));
 
+  app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   app.use((err, req, res, next) => {
-    const status = err instanceof z.ZodError ? 400 : err.status || (/^23/.test(err.code) ? 400 : 500);
-    if (status >= 500) console.error(JSON.stringify({ at: new Date(), path: req.path, error: err.message }));
-    res.status(status).json({ error: err instanceof z.ZodError ? 'Invalid request' : status >= 500 ? 'Service unavailable, please try again' : /^23/.test(err.code) ? 'Invalid data' : err.message });
+    const zod = err instanceof z.ZodError, database = /^23/.test(err.code);
+    const status = zod ? 400 : err.status || (database ? 400 : 500);
+    const ref = status >= 500 ? crypto.randomBytes(4).toString('hex') : undefined;
+    if (ref) console.error(JSON.stringify({ at: new Date(), ref, method: req.method, path: req.path, error: err.message }));
+    if (res.headersSent) return res.end();
+    res.status(status).json({ ref, error: zod ? 'Please check the details you entered' : status >= 500 ? `Service unavailable, please try again (ref ${ref})`
+      : status === 413 ? 'That file or request is too large' : err.type === 'entity.parse.failed' ? 'Invalid request' : database ? 'Invalid data' : err.message });
   });
   return app;
 };

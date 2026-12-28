@@ -121,10 +121,13 @@ function routes(app, auth, limit, supa) {
   app.post('/api/admin/members/:id/stamps', boss, async (req, res) => {
     const { action, note } = z.object({ action: z.enum(['add', 'redeem']), note: z.string().trim().min(1).max(80) }).parse(req.body);
     const m = await one(req), need = (await rules(pool, req.user.shop_id)).needed, n = action === 'add' ? 1 : -need;
+    const key = uuid.optional().parse(req.get('Idempotency-Key'));
     await tx(async c => {
+      await c.query('select 1 from members where id=$1 for update', [m.id]);
+      if (key && (await c.query('select 1 from loyalty_events where idem=$1', [key])).rowCount) return;
       const r = await c.query('update members set stamps=stamps+$2,lifetime=lifetime+greatest($2,0),redeemed=redeemed+$3 where id=$1 and stamps+$2>=0', [m.id, n, action === 'redeem' ? 1 : 0]);
       if (!r.rowCount) throw fail(409, 'Not enough stamps yet');
-      await c.query('insert into loyalty_events(member_id,type,stamps,note,actor) values($1,$2,$3,$4,$5)', [m.id, action === 'add' ? 'adjust' : 'redeem', n, note, req.user.id]);
+      await c.query('insert into loyalty_events(member_id,type,stamps,note,actor,idem) values($1,$2,$3,$4,$5,$6)', [m.id, action === 'add' ? 'adjust' : 'redeem', n, note, req.user.id, key]);
     });
     res.json({ ok: true });
   });
@@ -154,7 +157,7 @@ function routes(app, auth, limit, supa) {
       site: z.object({ phone: text(40), email: text(120), events: z.array(z.object({ date: text(40), title: text(80), text: text(200), price: text(30) })).max(20),
         team: z.array(z.object({ name: text(60), role: text(60) })).max(30), faq: z.array(z.tuple([text(120), text(400)])).max(20),
         social: z.array(z.object({ name: text(30), url: z.string().url().startsWith('https://').max(200) })).max(8) }) }).partial().strict().parse(req.body);
-    for (const [k, v] of Object.entries(b)) await pool.query(`update shops set ${k}=$2 where id=$1`, [req.user.shop_id, typeof v === 'string' ? v : JSON.stringify(v)]);
+    await tx(async c => { for (const [k, v] of Object.entries(b)) await c.query(`update shops set ${k}=$2 where id=$1`, [req.user.shop_id, typeof v === 'string' ? v : JSON.stringify(v)]); });
     res.json({ ok: true });
   });
   app.post('/api/admin/slides', boss, require('express').raw({ type: 'image/*', limit: '3mb' }), async (req, res) => {

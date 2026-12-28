@@ -88,18 +88,23 @@ function routes(app, auth, limit, changed) {
     if (!r.rowCount) throw fail(409, 'A shift is already open');
     res.status(201).json({ ok: true });
   });
+  // Holding the open shift's row stops money being added while another screen closes it.
+  const openShift = async (c, shop) => {
+    const [s] = await q('select id from shifts where shop_id=$1 and closed_at is null for update', [shop], c);
+    if (!s) throw fail(409, 'Start a shift first');
+    return s.id;
+  };
   app.post('/api/staff/shift/move', auth(), async (req, res) => {
     const b = z.object({ amount: z.number().min(-1000000).max(1000000).multipleOf(0.01), note: z.string().trim().min(1).max(80) }).parse(req.body);
-    const s = await shift(req.user.shop_id);
-    if (!s) throw fail(409, 'Start a shift first');
-    await pool.query('insert into cash_moves(shift_id,amount,note,actor) values($1,$2,$3,$4)', [s.id, b.amount, b.note, req.user.id]);
+    const key = uuid.optional().parse(req.get('Idempotency-Key'));
+    await tx(async c => c.query('insert into cash_moves(shift_id,amount,note,actor,idem) values($1,$2,$3,$4,$5) on conflict(idem) do nothing', [await openShift(c, req.user.shop_id), b.amount, b.note, req.user.id, key]));
     res.status(201).json({ ok: true });
   });
   app.post('/api/staff/shift/end', auth(), async (req, res) => {
     const { counted } = z.object({ counted: money }).parse(req.body);
     const out = await tx(async c => {
+      await openShift(c, req.user.shop_id);
       const s = await shift(req.user.shop_id, c);
-      if (!s) throw fail(409, 'No shift is open');
       await c.query('update shifts set closed_at=now(),counted=$2,expected=$3 where id=$1 and closed_at is null', [s.id, counted, expected(s)]);
       return { expected: expected(s), difference: Math.round((counted - expected(s)) * 100) / 100 };
     });

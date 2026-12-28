@@ -39,3 +39,8 @@
 
 ## Website content
 Edit `content.js` (contact details, events, team, FAQ). Put photos in `images/site/`: hero, cafe, barista, beans, events, event-featured, contact (.jpg).
+
+## Scaling
+More than one instance of each service is safe: order numbers, stock, queues and live updates go through the database.
+Rate limits and the 5-second menu cache are kept per instance, so limits grow with the number of instances.
+Set `PG_POOL_MAX` so that all instances together stay under your Supabase pooler limit. Hosts balance load automatically.

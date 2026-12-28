@@ -102,7 +102,11 @@ const acts = {
     const status = b.dataset.v;
     let reason = null;
     if (['rejected', 'cancelled'].includes(status)) { reason = prompt('Reason (the customer will see this):')?.trim(); if (!reason) return; }
-    await api(`/api/staff/orders/${b.dataset.id}/status`, 'PATCH', { status, reason });
+    // Show the change at once; put it back if the server refuses.
+    const order = orders.find(o => o.id === b.dataset.id), before = order?.status;
+    if (order) { order.status = status; render(); }
+    try { await api(`/api/staff/orders/${b.dataset.id}/status`, 'PATCH', { status, reason }); }
+    catch (e) { if (order) { order.status = before; render(); } throw e; }
     await refresh();
   },
   async tab(b) {
