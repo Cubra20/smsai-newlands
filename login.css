@@ -1,0 +1,14 @@
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;background:#faf7f2;color:#35190c;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:1rem;gap:.2rem}
+main>img{height:min(14vh,110px);max-width:60vw;object-fit:contain}.brand{font:700 2.2rem 'Playfair Display',Georgia,serif}h1{font:700 1.6rem 'Playfair Display',Georgia,serif;margin-top:.6rem}.sub{color:#75665a}
+form{width:min(400px,100%);background:#fff;border:1px solid #e9e1d6;border-top:5px solid #d9a066;border-radius:14px;padding:1.2rem;margin-top:.8rem;box-shadow:0 14px 34px -22px #35190c88}
+h2{font:700 1.3rem 'Playfair Display',Georgia,serif}form>span{display:inline-block;background:#f5eadc;border-radius:99px;padding:.1rem .8rem;font-size:.8rem}
+label{display:block;text-align:left;font-size:.8rem;font-weight:600;text-transform:uppercase;margin:.8rem 0 .3rem}
+input:not([type=checkbox]){width:100%;min-height:44px;padding:.5rem .8rem;border:1px solid #e3d8ca;border-radius:9px;font-size:16px}
+button{font:inherit;cursor:pointer}.pw{display:flex;gap:.4rem}.pw input{flex:1;min-width:0}.pw button,#keys button{border:1px solid #e3d8ca;background:#f4ede3;border-radius:9px;min-height:42px;padding:0 .8rem}
+#keys{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin-top:.5rem}
+.go{width:100%;min-height:48px;border:0;border-radius:10px;background:#8a4b28;color:#fff;font-weight:600;margin:.6rem 0}.go.dark{background:#35190c}
+.link,form a{background:none;border:0;color:#8a4b28;text-decoration:underline;font-size:.85rem;min-height:36px}.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}.chk{display:flex;gap:.4rem;text-transform:none;font-weight:400}
+#gerr{color:#a63a2a;font-size:.9rem;min-height:1.2em;margin-top:.4rem}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;padding:.8rem 2vw;border-top:1px solid #e9e1d6;font-size:.8rem}

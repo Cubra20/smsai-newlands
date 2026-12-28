@@ -9,6 +9,7 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:00)?$/);
 const Shop = z.object({ name: z.string().trim().min(1).max(60), queue_prefix: z.string().regex(/^[A-Z]{0,3}$/), pickup_note: z.string().max(200),
   prep_minutes: z.number().int().min(1).max(240).nullable(), enforce_hours: z.boolean(), order_types: z.array(z.enum(['pickup', 'dine_in'])).min(1),
   weekday_open: time, weekday_close: time, weekend_open: time, weekend_close: time,
+  pos: z.object({ secondScreen: z.boolean(), celebrations: z.boolean(), autoStatement: z.boolean(), tickets: z.boolean() }).strict(),
   address: z.string().max(120), promo_title: z.string().max(60), promo_text: z.string().max(120),
   payment_methods: z.array(z.enum(['cash', 'gcash', 'card', 'qrpay'])).min(1),
   discounts: z.array(z.object({ id: z.string().min(1).max(40), name: z.string().trim().min(1).max(40), type: z.enum(['percent', 'amount']), value: z.number().positive().max(100000) })
@@ -107,15 +108,15 @@ module.exports = (app, auth, supa) => {
     const s = [req.user.shop_id];
     const today = "o.shop_id=$1 and o.business_date=(now() at time zone (select timezone from shops where id=$1))::date";
     res.json({
-      stats: (await q(`select count(*)::int orders,coalesce(sum(total) filter(where status='completed'),0) sales,
+      stats: (await q(`select count(*)::int orders,coalesce(sum(total) filter(where status='completed' and paid_at is not null),0) sales,
         count(*) filter(where status not in('completed','rejected','cancelled'))::int active,count(*) filter(where status='completed')::int done from orders o where ${today}`, s))[0],
       rating: (await q('select round(avg(rating),1) food,round(avg(shop_rating),1) shop,count(*)::int n from feedback f join orders o on o.id=f.order_id where o.shop_id=$1', s))[0],
-      hours: await q(`select extract(hour from o.created_at at time zone (select timezone from shops where id=$1))::int h,count(*)::int n,coalesce(sum(total) filter(where status='completed'),0) sales from orders o where ${today} group by 1 order by 1`, s),
+      hours: await q(`select extract(hour from o.created_at at time zone (select timezone from shops where id=$1))::int h,count(*)::int n,coalesce(sum(total) filter(where status='completed' and paid_at is not null),0) sales from orders o where ${today} group by 1 order by 1`, s),
       compare: (await q(`with t as (select (now() at time zone timezone)::date d from shops where id=$1)
         select count(*) filter(where business_date=d-1)::int yesterday,coalesce(sum(total) filter(where business_date=d-7 and status='completed'),0) lastweek,
         count(*) filter(where business_date=d and status='awaiting_confirmation')::int waiting,count(*) filter(where business_date=d and status='preparing')::int preparing
         from orders,t where shop_id=$1`, s))[0],
-      top: await q(`select i.name,sum(i.line_total) sales,sum(i.quantity)::int n from order_items i join orders o on o.id=i.order_id where o.shop_id=$1 and o.status='completed' group by 1 order by 2 desc limit 5`, s),
+      top: await q(`select i.name,sum(i.line_total) sales,sum(i.quantity)::int n from order_items i join orders o on o.id=i.order_id where o.shop_id=$1 and o.status='completed' and o.paid_at is not null group by 1 order by 2 desc limit 5`, s),
       recent: await q(`select queue_number,status,source,customer_name,order_type,point_label,total,(select string_agg(quantity||'x '||name,', ') from order_items i where i.order_id=o.id) items from orders o where shop_id=$1 order by created_at desc limit 8`, s),
       reviews: await q('select o.queue_number,f.rating,f.shop_rating,f.comment from feedback f join orders o on o.id=f.order_id where o.shop_id=$1 order by f.created_at desc limit 20', s),
     });
@@ -139,10 +140,10 @@ module.exports = (app, auth, supa) => {
     const range = 'o.shop_id=$1 and o.business_date between $2 and $3';
     res.json({
       days: await q(`select business_date::text date,count(*) filter(where status='completed')::int completed,
-        count(*) filter(where status in('rejected','cancelled'))::int stopped,coalesce(sum(total) filter(where status='completed'),0) sales
+        count(*) filter(where status in('rejected','cancelled'))::int stopped,coalesce(sum(total) filter(where status='completed' and paid_at is not null),0) sales
         from orders o where ${range} group by 1 order by 1`, v),
       items: await q(`select i.name,sum(i.quantity)::int quantity,sum(i.line_total) sales from order_items i join orders o on o.id=i.order_id
-        where ${range} and o.status='completed' group by 1 order by 2 desc limit 100`, v),
+        where ${range} and o.status='completed' and o.paid_at is not null group by 1 order by 2 desc limit 100`, v),
     });
   });
 };

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin Portal Login · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="login.css">
+</head>
+<body data-page="admin-login">
+<main><img src="images/logo.png.png" alt="" onerror="this.remove()"><p class="brand">NEWLANDS</p><p>COFFEE SHOP</p><h1>Admin Portal Login</h1><p class="sub">Sign in to the back-office management system</p>
+<form id="gform"><h2>Admin Portal Login</h2><span>Managers &amp; administration</span><label for="email">Email address</label><input id="email" type="email" autocomplete="username" required><label for="pass">Password</label><div class="pw"><input id="pass" type="password" autocomplete="current-password" required><button type="button" id="peek">Show</button></div><div class="row"><label class="chk"><input type="checkbox" id="remember"> Remember my email</label><button type="button" class="link" id="forgot">Forgot password?</button></div><p id="gerr" role="alert"></p><button class="go dark">Sign In to Admin Portal →</button><a href="pos-login.html">Are you a barista or cashier? Log in to POS Register →</a></form></main>
+<footer><span>Need help? Ask your manager.</span><span id="online">Checking…</span><span>Terminal time: <b id="time"></b></span></footer>
+<script src="login.js"></script>
+</body>
+</html>

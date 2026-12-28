@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff POS Login · Newland’s Café</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="login.css">
+</head>
+<body data-page="pos-login">
+<main><img src="images/logo.png.png" alt="" onerror="this.remove()"><p class="brand">NEWLANDS</p><p>COFFEE SHOP</p><h1>Staff POS Login</h1><p class="sub">Enter your PIN or email to open the register</p>
+<form id="gform"><h2>Staff POS Login</h2><span>Baristas &amp; store staff</span><div id="pinbox"><label for="pin">Staff PIN</label><input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><div id="keys"><button type="button" data-k="1" aria-label="1">1</button><button type="button" data-k="2" aria-label="2">2</button><button type="button" data-k="3" aria-label="3">3</button><button type="button" data-k="4" aria-label="4">4</button><button type="button" data-k="5" aria-label="5">5</button><button type="button" data-k="6" aria-label="6">6</button><button type="button" data-k="7" aria-label="7">7</button><button type="button" data-k="8" aria-label="8">8</button><button type="button" data-k="9" aria-label="9">9</button><button type="button" data-k="clear" aria-label="Clear">Clear</button><button type="button" data-k="0" aria-label="0">0</button><button type="button" data-k="back" aria-label="Delete">⌫</button></div></div><div id="emailbox" hidden><label for="email">Email address</label><input id="email" type="email" autocomplete="username" ><label for="pass">Password</label><div class="pw"><input id="pass" type="password" autocomplete="current-password" ><button type="button" id="peek">Show</button></div></div><button type="button" class="link" id="mode">Sign in with email instead</button><p id="gerr" role="alert"></p><button class="go ">Log In to POS Register →</button><a href="admin-login.html">Are you a manager? Log in to Admin Portal →</a></form></main>
+<footer><span>Need help? Ask your manager.</span><span id="online">Checking…</span><span>Terminal time: <b id="time"></b></span></footer>
+<script src="login.js"></script>
+</body>
+</html>
