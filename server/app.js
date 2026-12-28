@@ -323,7 +323,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
   const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'loyalty.html', 'splash.js', 'order.html', 'order.js', 'order.css', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
-  const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js', 'register.js', 'poster.html', 'posapp.js', 'pos-login.html', 'admin-login.html', 'login.js', 'login.css'];
+  const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js', 'register.js', 'poster.html', 'posapp.js', 'pos-login.html', 'admin-login.html', 'login.js', 'login.css', 'offline.js', 'manifest-pos.webmanifest', 'icons/pos-192.png', 'icons/pos-512.png'];
   const BOTH = ['style.css', 'app.css', 'theme.css', 'ui.css', 'toast.js', 'celebrate.js', 'shop.js'];
   if (mode === 'staff') app.get(['/', '/index.html'], (req, res) => res.redirect('/pos-login.html'));
   for (const f of [...BOTH, ...(mode !== 'staff' ? WEB : []), ...(mode !== 'web' ? STAFF : [])])

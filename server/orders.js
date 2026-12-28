@@ -2,9 +2,9 @@ const crypto = require('crypto');
 const { tx } = require('./db');
 const loyalty = () => require('./loyalty');
 const queuePrint = (...a) => require('./print').queuePrint(...a);
+const { canMove, cents } = require('../packages/shared/index.mts');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const fail = (status, message) => Object.assign(new Error(message), { status });
-const cents = v => Math.round(Number(v) * 100);
 // Derived, so a retried checkout gets the same link without the token being stored.
 const tokenFor = id => crypto.createHmac('sha256', process.env.TOKEN_SECRET).update(id).digest('base64url');
 
@@ -154,15 +154,12 @@ async function createOrder(shopId, key, body, counter) {
   });
 }
 
-const NEXT = { awaiting_confirmation: ['confirmed', 'rejected', 'cancelled'], confirmed: ['preparing', 'cancelled'],
-  preparing: ['ready', 'cancelled'], ready: ['completed', 'cancelled'] };
-
 async function setStatus(user, id, status, reason) {
   return tx(async c => {
     const o = (await c.query('select status,paid_at,tab from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
     if (!o) throw fail(404, 'Order not found');
     if (o.status === status) return { status, unchanged: true };
-    if (!NEXT[o.status]?.includes(status)) throw fail(409, `Cannot change ${o.status} to ${status}`);
+    if (!canMove(o.status, status)) throw fail(409, `Cannot change ${o.status} to ${status}`);
     if (!o.paid_at && (status === 'preparing' || status === 'completed') && !o.tab) throw fail(409, 'Take payment at the counter first');
     if (status === 'cancelled' && user.role === 'staff') throw fail(403, 'Only a manager or admin can cancel');
     if (['rejected', 'cancelled'].includes(status)) {
