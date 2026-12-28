@@ -48,6 +48,8 @@ function productForm(p) {
     ['available', 'On sale', 'select', p?.available ?? true, yes], ['archived', 'Archived (hidden)', 'select', p?.archived ?? false, yes],
     ['groups', 'Choices offered', 'checks', p?.groups, data.groups.map(g => [g.id, g.name])], ['photo', 'New photo (up to 2 MB)', 'file']],
   async ({ groups, photo, ...body }) => {
+    // An untouched stock figure is not sent, so sales made while the form was open are not overwritten.
+    if (p && body.stock === p.stock) delete body.stock;
     const id = (await save('/products', p, body))?.id ?? p.id, old = p?.groups || [];
     for (const g of groups.filter(x => !old.includes(x))) await api(`/products/${id}/modifier-groups/${g}`, 'PUT', {});
     for (const g of old.filter(x => !groups.includes(x))) await api(`/products/${id}/modifier-groups/${g}`, 'DELETE', {});
@@ -139,7 +141,11 @@ const views = {
       <input id="psearch" type="search" placeholder="Search products" aria-label="Search products" value="${esc(find)}"><div class="card2">` + table(['Product', 'Category', 'Price', 'Availability', ''], data.products.map(p =>
         [`<div class="prod" data-cat="${p.category_id}"><span class="thumb">${p.image_path ? `<img src="${esc(p.image_path)}" alt="">` : '☕'}</span><div><b>${esc(p.name)}</b><small>${p.archived ? 'Archived' : p.stock + ' in stock'}</small></div></div>`,
           esc(data.categories.find(c => c.id === p.category_id)?.name), money(p.price),
-          action('', () => patch('/products/' + p.id, { available: !p.available }), `switch ${p.available ? 'on' : ''}`).replace('<button', `<button role="switch" aria-checked="${p.available}" aria-label="${esc(p.name)} on sale"`) + (p.stock ? '' : ' <span class="soldout">Out of stock</span>'),
+          action('', () => run(async () => {
+            p.available = !p.available; render();
+            try { await api('/products/' + p.id, 'PATCH', { available: p.available }); }
+            catch (e) { p.available = !p.available; render(); throw e; }
+          }), `switch ${p.available ? 'on' : ''}`).replace('<button', `<button role="switch" aria-checked="${p.available}" aria-label="${esc(p.name)} on sale"`) + (p.stock ? '' : ' <span class="soldout">Out of stock</span>'),
           btn('Edit', () => productForm(p))])) + '</div>';
   },
   Categories: () => btn('+ Add category', () => categoryForm()) + table(['Name', 'Order', ''], data.categories.map(c => [esc(c.name) + (c.archived ? ' (archived)' : ''), c.position, btn('Edit', () => categoryForm(c))])),

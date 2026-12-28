@@ -102,6 +102,7 @@ async function route() {
   if (reg) return renderCart();
   try {
     if (!settings) await boot();
+    if (!pane.dataset.view || pane.dataset.view !== name + id) { pane.innerHTML = skeleton(); pane.dataset.view = name + id; }
     pane.innerHTML = await views[name](id);
     if ($('#grid')) grid();
   } catch (e) { pane.innerHTML = `<p>${esc(e.message)}</p>`; }
@@ -133,7 +134,12 @@ const does = {
     await route();
   },
   async statement(el) { await call(`/api/staff/tickets/${el.dataset.id}/print`, 'POST', {}); notify('info', 'Statement sent', 'Printing on the counter printer'); },
-  async status(el) { await call(`/api/staff/orders/${el.dataset.id}/status`, 'PATCH', { status: el.dataset.v }); await route(); },
+  async status(el) {
+    const card = el.closest('article'), column = card.closest('section'), to = el.dataset.v;
+    el.textContent = 'Saving…'; el.disabled = true;
+    if (to === 'ready' || to === 'completed') { el.hidden = true; column.nextElementSibling?.append(card); }
+    try { await call(`/api/staff/orders/${el.dataset.id}/status`, 'PATCH', { status: to }); } finally { await route(); }
+  },
   async receipt(el) { await call(`/api/staff/orders/${el.dataset.id}/print`, 'POST', { kind: 'receipt' }); notify('info', 'Receipt sent', 'Printing on the counter printer'); },
   csv() {
     const cell = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';

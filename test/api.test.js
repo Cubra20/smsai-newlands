@@ -182,7 +182,9 @@ test('order flow', async t => {
   assert.equal((await sell2({ ticketId: tk.id })).status, 409, 'closed ticket');
   const sh = (await call('GET', '/api/staff/shift', null, { cookie })).body;
   assert.equal(sh.expected, 500 + detail.total);
-  assert.equal((await call('POST', '/api/staff/shift/move', { amount: -100, note: 'Supplier' }, { cookie })).status, 201);
+  const once = { cookie, 'Idempotency-Key': randomUUID() };
+  const moves = await Promise.all([1, 2, 3].map(() => call('POST', '/api/staff/shift/move', { amount: -100, note: 'Supplier' }, once)));
+  assert.deepEqual(moves.map(r => r.status), [201, 201, 201]);
   assert.equal((await call('POST', '/api/staff/shift/end', { counted: 400 + detail.total }, { cookie })).body.difference, 0);
   for (const path of ['history', 'customers', 'report', 'pos-settings']) assert.equal((await call('GET', '/api/staff/' + path, null, { cookie })).status, 200, path);
   const barista = randomUUID();
@@ -194,6 +196,14 @@ test('order flow', async t => {
   assert.equal((await call('POST', '/api/staff/pin-login', { pin: '482915' }, { cookie: term })).status, 200);
   assert.equal((await call('POST', '/api/staff/pin-login', { pin: '000001' }, { cookie: term })).status, 401);
   assert.equal((await call('GET', '/api/join-qr')).status, 200);
+  await pool.query('update products set available=true,stock=3 where id=$1', [latte.id]);
+  const rush = await Promise.all(Array.from({ length: 8 }, () => order()));
+  assert.equal(rush.filter(r => r.status === 201).length, 3, 'never oversells');
+  assert.equal((await call('GET', '/api/nope')).body.error, 'Not found');
+  await call('GET', '/api/shops/1/menu');
+  await admin('PATCH', '/products/' + latte.id, { name: 'Latte Uno' });
+  assert.ok((await call('GET', '/api/shops/1/menu')).body.products.some(p => p.name === 'Latte Uno'), 'cache dropped after a write');
+  assert.ok((await pool.query("select 1 from pg_indexes where indexname='order_items_order'")).rowCount);
   const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
   assert.ok(report.body.days[0].completed >= 1);
 });

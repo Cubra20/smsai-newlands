@@ -37,3 +37,71 @@
 document.head.insertAdjacentHTML('beforeend', '<style>@view-transition{navigation:auto}@media(prefers-reduced-motion:no-preference){main{animation:pagein .35s ease both}@keyframes pagein{from{opacity:0}}}</style>');
 // A transition the browser skips (for example into a page without it) is not an error.
 addEventListener('unhandledrejection', e => { if (/Transition was aborted/.test(e.reason?.message)) e.preventDefault(); });
+
+// ---- Network handling, save state, skeletons and drafts, shared by every screen ----
+(() => {
+  const real = window.fetch.bind(window), keys = new Map();
+  const ready = fn => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', fn) : fn();
+  document.head.insertAdjacentHTML('beforeend', `<style>
+  .skel{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px;width:100%;grid-column:1/-1}
+  .skel i{height:110px;border-radius:12px;background:linear-gradient(90deg,#eee5d8 25%,#f8f2e9 45%,#eee5d8 65%) 0/300% 100%;animation:skel 1.3s linear infinite}
+  @keyframes skel{to{background-position:-300% 0}}@media(prefers-reduced-motion:reduce){.skel i{animation:none}}
+  .netpill{position:fixed;left:12px;bottom:12px;z-index:998;background:#26180f;color:#fff;border-radius:99px;padding:6px 14px;font:600 13px system-ui;pointer-events:none;max-width:calc(100vw - 24px)}
+  .netpill.bad{background:#a63a2a}</style>`);
+  const pill = document.createElement('div'); pill.className = 'netpill'; pill.setAttribute('role', 'status'); pill.hidden = true;
+  let timer, writing = 0;
+  const say = (text, bad, ms) => ready(() => { if (!pill.isConnected) document.body.append(pill); clearTimeout(timer); pill.textContent = text; pill.classList.toggle('bad', !!bad); pill.hidden = false; if (ms) timer = setTimeout(() => pill.hidden = true, ms); });
+  addEventListener('offline', () => say('You are offline. Changes cannot be saved.', true));
+  addEventListener('online', () => say('Back online', false, 2500));
+
+  window.fetch = async (input, options = {}) => {
+    const url = String(input), method = (options.method || 'GET').toUpperCase(), write = method !== 'GET' && !/celebrate|logout|login/.test(url);
+    let id;
+    // Pay-ins and manual stamps keep one key until they succeed, so a retry is not counted twice.
+    if (write && /\/shift\/move|\/stamps$/.test(url)) {
+      id = url + options.body;
+      if (!keys.has(id) && crypto.randomUUID) keys.set(id, crypto.randomUUID());
+      if (keys.has(id)) options = { ...options, headers: { ...options.headers, 'Idempotency-Key': keys.get(id) } };
+    }
+    if (write) { writing++; say('Saving…'); }
+    const go = () => real(input, { signal: AbortSignal.timeout?.(write ? 30000 : 15000), ...options });
+    let r;
+    try {
+      // Reading is safe to repeat once; writing is never repeated automatically.
+      r = method === 'GET' ? await go().then(x => [502, 503, 504].includes(x.status) ? go() : x, () => new Promise(res => setTimeout(res, 800)).then(go)) : await go();
+    } catch {
+      if (write) { writing--; say('Not saved. Check your connection and try again.', true, 6000); }
+      throw new Error(navigator.onLine ? 'The server did not answer. Please try again.' : 'You are offline.');
+    }
+    if (write) {
+      writing--;
+      if (r.ok) { if (id) keys.delete(id); document.querySelectorAll('form[data-dirty]').forEach(f => delete f.dataset.dirty); if (!writing) say('Saved ✓', false, 1800); }
+      else say('Not saved', true, 4000);
+    }
+    return r;
+  };
+
+  // Placeholders while data loads; if it never arrives, offer to try again.
+  window.skeleton = (n = 6) => `<div class="skel" aria-label="Loading" role="status">${'<i></i>'.repeat(n)}</div>`;
+  ready(() => {
+    for (const el of document.querySelectorAll('#items,#view,#signature,#best,#sellers,#loved,#card,#orders,#pages'))
+      if (!el.children.length || /^Loading/.test(el.textContent.trim())) el.innerHTML = skeleton();
+    setInterval(() => document.querySelectorAll('.skel').forEach(s => {
+      if (s.offsetParent && (s.dataset.age = 1 + Number(s.dataset.age || 0)) >= 15) {
+        s.outerHTML = '<p role="alert">This is taking too long. <button type="button" onclick="location.reload()">Try again</button></p>';
+      }
+    }), 1000);
+    // Typed details survive a reload (this tab only; passwords are never kept).
+    for (const id of ['cname', 'cmobile', 'onote', 'cn', 'ce', 'cm', 'jn', 'jm', 'je']) {
+      const el = document.getElementById(id); if (!el || document.body.dataset.page === 'pos') continue;
+      try { el.value ||= sessionStorage.getItem('nl-draft-' + id) || ''; } catch {}
+      el.addEventListener('input', () => { try { sessionStorage.setItem('nl-draft-' + id, el.value); } catch {} });
+      el.form?.addEventListener('reset', () => { try { sessionStorage.removeItem('nl-draft-' + id); } catch {} });
+    }
+  });
+  // Warn before leaving with unsaved settings.
+  addEventListener('input', e => { const f = e.target.closest?.('#settings,#webform,#rules,#cfg'); if (f) f.dataset.dirty = 1; });
+  addEventListener('beforeunload', e => { if (document.querySelector('form[data-dirty]') || writing) e.preventDefault(); });
+  let warned = 0;
+  addEventListener('error', e => { if (e.error && Date.now() - warned > 10000) { warned = Date.now(); notify('error', 'Something went wrong', 'Please reload the page if it stops responding.'); } });
+})();
