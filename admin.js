@@ -6,7 +6,7 @@ async function api(url, method = 'GET', body) {
   const file = body instanceof Blob;
   const r = await fetch('/api/admin' + url, { method, headers: body && { 'content-type': file ? body.type : 'application/json' }, body: body && (file ? body : JSON.stringify(body)) });
   const out = await r.json().catch(() => ({}));
-  if (r.status === 401) location.href = 'manage.html';
+  if (r.status === 401) location.href = 'admin-login.html';
   if (!r.ok) throw new Error(out.error || 'Request failed');
   return out;
 }
@@ -147,7 +147,7 @@ const views = {
     + table(['Option', 'Extra', ''], data.options.filter(o => o.group_id === g.id).map(o => [esc(o.name) + (o.available ? '' : ' (off)'), '₱' + Number(o.price), btn('Edit', () => optionForm(o))]))).join(''),
   Staff: () => btn('+ Add staff', () => simple('Add staff', '/users', null, [['name', 'Name', 'text'], ['email', 'Email', 'email'], ['password', 'Temporary password (10+ characters)', 'password'], ['role', 'Role', 'select', 'staff', roles]]))
     + table(['Name', 'Email', 'Role', 'Active', ''], data.users.map(u => [esc(u.name), esc(u.email), u.role, u.active ? 'Yes' : 'No',
-      btn('Edit', () => simple('Edit staff', '/users', u, [['name', 'Name', 'text', u.name], ['role', 'Role', 'select', u.role, roles], ['active', 'Can sign in', 'select', u.active, yes]]))])),
+      btn('Edit', () => simple('Edit staff', '/users', u, [['name', 'Name', 'text', u.name], ['role', 'Role', 'select', u.role, roles], ['active', 'Can sign in', 'select', u.active, yes]]))]) .map((r, i) => data.users[i].role === 'staff' ? [...r.slice(0, -1), r.at(-1) + btn('Set PIN', () => edit('POS PIN for ' + data.users[i].name, [['pin', '6 digits (empty removes it)', 'password']], b => api(`/users/${data.users[i].id}/pin`, 'PATCH', b)))] : r)),
   Shop: () => {
     const s = data.shop, ro = data.me.role === 'admin' ? '' : 'disabled';
     const field = (k, label, type = 'text', extra = '') => `<label>${label}<input name="${k}" type="${type}" value="${esc(type === 'time' ? s[k].slice(0, 5) : s[k] ?? '')}" ${ro} ${extra}></label>`;
@@ -238,7 +238,7 @@ document.addEventListener('click', e => {
   if (!b) return;
   if (b.dataset.tab) { tab = b.dataset.tab; render(); }
   else if (b.dataset.chip !== undefined) { cat = b.dataset.chip; filterRows(); }
-  else if (b.id === 'out') run(async () => { await fetch('/api/staff/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); location.href = 'manage.html'; });
+  else if (b.id === 'out') run(async () => { await fetch('/api/staff/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); location.href = 'admin-login.html'; });
   else if (b.dataset.i) buttons[b.dataset.i](b);
 });
 refresh().catch(e => $('#view').textContent = e.message);
@@ -263,3 +263,8 @@ new MutationObserver(() => {
   for (const t of document.querySelectorAll('#view table:not([data-paged])')) { t.dataset.paged = 1; paginate(t, () => [...t.tBodies[0].rows], 10); }
   for (const g of document.querySelectorAll('#view .qrgrid:not([data-paged])')) { g.dataset.paged = 1; paginate(g, () => [...g.children], 9); }
 }).observe($('#view'), { childList: true, subtree: true });
+
+// The menu can be hidden to give pages the full width.
+const nav = off => { document.body.classList.toggle('nav-off', off); $('#navbtn').setAttribute('aria-expanded', !off); try { localStorage.setItem('nl-admin-nav', off ? '1' : ''); } catch {} };
+$('#navbtn').addEventListener('click', () => nav(!document.body.classList.contains('nav-off')));
+try { nav(!!localStorage.getItem('nl-admin-nav')); } catch {}

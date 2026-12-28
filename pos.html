@@ -10,12 +10,17 @@
 </head>
 <body data-page="pos" class="ui ui-pos">
 <header class="pbar">
-  <div><b>☕ <span id="shopname">Newland’s Café</span> · POS</b><small>Counter</small></div>
+  <button id="navbtn" aria-label="Menu" aria-expanded="true">☰</button>
+  <div class="ptitle"><img src="images/logo.png.png" alt="" onerror="this.remove()"><div><b>NEWLANDS · POS</b><small id="shopname">Register</small></div></div>
   <input id="q" type="search" placeholder="Search products or queue #" aria-label="Search products or queue number">
-  <span id="printer">● Ready</span><span id="cashier"></span><span id="time"></span>
-  <button id="lock">Lock</button>
-  <details><summary>Menu</summary><nav><a href="manage.html">Order board</a><a href="admin.html">Admin</a><button id="screenbtn">Customer screen</button></nav></details>
+  <a id="tbtn" href="#tickets">Tickets (<b id="tcount">0</b>)</a><span id="printer">● Ready</span><span id="time"></span>
 </header>
+<nav id="side" aria-label="POS pages">
+  <a href="#register">POS Register</a><a href="#tickets">Tickets (Pay Later) <b id="tbadge"></b></a><a href="#queue">Order Queue</a><a href="#history">Orders &amp; History</a>
+  <a href="#customers">Customers &amp; Loyalty</a><a href="#drawer">Cash Drawer</a><a href="#reports">Reports</a><a href="#settings">Settings</a>
+  <div class="me"><span id="cashier"></span><button id="screenbtn">Customer screen</button><button id="lock">Lock Register</button><button id="signout">Sign Out</button></div>
+</nav>
+<section id="page" hidden></section>
 <main>
   <div class="cats" id="tabs"></div>
   <div id="queue" aria-live="polite"></div>
@@ -28,5 +33,6 @@
 <script src="shop.js"></script>
 <script src="register.js"></script>
 <script src="pos.js"></script>
+<script src="posapp.js"></script>
 </body>
 </html>

@@ -24,7 +24,8 @@ const find = async (c, shop, code, lock) => (await c.query(`select * from member
 
 // One stamp for each completed order. The unique key stops a second stamp for the same order.
 async function earn(c, orderId) {
-  const o = (await c.query('select o.member_id,o.total,o.reward,s.loyalty from orders o join shops s on s.id=o.shop_id where o.id=$1', [orderId])).rows[0];
+  const o = (await c.query('select o.member_id,o.total,o.reward,s.loyalty from orders o join shops s on s.id=o.shop_id where o.id=$1 and o.paid_at is not null', [orderId])).rows[0];
+  if (!o) return;
   if (!o.member_id || o.reward || Number(o.total) <= 0) return;
   const r = await c.query("insert into loyalty_events(member_id,order_id,type,stamps) values($1,$2,'earn',1) on conflict do nothing", [o.member_id, orderId]);
   if (r.rowCount) await c.query('update members set stamps=stamps+1,lifetime=lifetime+1,points=points+$2,last_visit=now() where id=$1', [o.member_id, Math.floor(o.total / o.loyalty.pesosPerPoint)]);

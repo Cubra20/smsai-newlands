@@ -20,7 +20,8 @@ const when = (d, tz) => new Date(d).toLocaleString('en-PH', { timeZone: tz, date
 const php = n => 'P' + Number(n).toFixed(2);
 
 function render(kind, shop, o, items, site) {
-  const t = ticket(shop.print_config[kind].width), c = { center: true };
+  const t = ticket((shop.print_config[kind] || shop.print_config.receipt).width), c = { center: true };
+  if (kind === 'drawer') return cmd(0x1b, 0x40);
   if (!o) { t.line('PRINTER TEST', { ...c, bold: true, size: 0x11 }); t.line(`${shop.name} - ${kind}`, c); return t.end(); }
   const type = o.order_type === 'dine_in' ? `DINE-IN${o.point_label ? ' - ' + o.point_label : ''}` : 'PICKUP';
   if (kind === 'kitchen') {
@@ -38,7 +39,7 @@ function render(kind, shop, o, items, site) {
   t.rule(); if (Number(shop.vat_rate) > 0) t.row(`VAT INCLUDED (${Number(shop.vat_rate)}%)`, php(o.total * shop.vat_rate / (100 + Number(shop.vat_rate))));
   if (Number(o.discount) > 0) t.row('DISCOUNT', '-' + php(o.discount));
   t.row('TOTAL AMOUNT', php(o.total), { bold: true }); t.rule();
-  t.qr(`${site}/track.html#${tokenFor(o.id)}`); t.line('Scan to track your order', c); t.line('THANK YOU!', c); t.line('This is not an official receipt', c);
+  if (!o.noqr) { t.qr(`${site}/track.html#${tokenFor(o.id)}`); t.line('Scan to track your order', c); } t.line('THANK YOU!', c); t.line('This is not an official receipt', c);
   return t.end();
 }
 
@@ -53,9 +54,15 @@ async function claim(site) {
   const out = [];
   for (const j of jobs) {
     const shop = (await pool.query('select * from shops where id=$1', [j.shop_id])).rows[0];
-    const o = j.order_id && (await pool.query('select * from orders where id=$1', [j.order_id])).rows[0];
+    let o = j.order_id && (await pool.query('select * from orders where id=$1', [j.order_id])).rows[0];
     const items = o ? (await pool.query(`select i.name,i.quantity,i.note,i.line_total,array(select name from order_item_modifiers m where m.order_item_id=i.id) options from order_items i where order_id=$1 order by i.id`, [o.id])).rows : [];
-    const { type, address } = shop.print_config[j.kind];
+    if (j.ticket_id) {
+      // A ticket statement lists every order on the ticket as one bill.
+      const k = (await pool.query('select * from tickets where id=$1', [j.ticket_id])).rows[0];
+      items.push(...(await pool.query(`select i.name,i.quantity,i.note,i.line_total,array(select name from order_item_modifiers m where m.order_item_id=i.id) options from order_items i join orders o on o.id=i.order_id where o.ticket_id=$1 and o.status not in('rejected','cancelled') order by o.created_at,i.id`, [k.id])).rows);
+      o = { id: k.id, noqr: true, queue_number: k.number, customer_name: k.name, order_type: 'dine_in', point_label: k.name, created_at: k.created_at, paid_at: k.paid_at, payment_method: k.payment_method, total: items.reduce((s, i) => s + Number(i.line_total), 0), discount: 0 };
+    }
+    const { type, address } = shop.print_config[j.kind] || shop.print_config.receipt;
     out.push({ id: j.id, type, address, data: Buffer.concat([render(j.kind, shop, o, items, site), j.drawer ? cmd(0x1b, 0x70, 0, 25, 250) : cmd()]).toString('base64') });
   }
   return out;

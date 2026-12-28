@@ -1,5 +1,5 @@
 // Counter screen: walk-in sales and unpaid site orders. The server recalculates every amount.
-let editing = null, waiting = [], till = { methods: ['cash'], discounts: [] }, off = null, working = false, vat = 0, me;
+let credit = null, editing = null, waiting = [], till = { methods: ['cash'], discounts: [] }, off = null, working = false, vat = 0, me;
 const sig = () => JSON.stringify(cart);
 const info = l => l.custom ? { name: l.custom.name, price: l.custom.price, options: [] }
   : { name: product(l.productId).name, price: unit(l), options: chosen(l).map(o => o.name + (Number(o.price) ? ` (+${peso(o.price)})` : '')) };
@@ -44,7 +44,8 @@ renderCart = () => {
   $('#place').textContent = `Pay ${money(total)} & print receipt`; $('#place').disabled = !cart.length;
   $('#bill').disabled = !editing;
   $('#bill').title = editing ? '' : 'Bills can be printed for saved site orders';
-  $('#hold').hidden = !!editing; $('#hold').disabled = !cart.length;
+  $('#hold').hidden = !!editing; $('#hold').textContent = credit ? `Credit to ${credit.number} (${credit.name})` : 'Save as Ticket (Pay Later)';
+  $('#place').hidden = !!credit; $('#hold').disabled = !cart.length;
   $('#cname').disabled = $('#ctype').disabled = !!editing; $('#editbar').hidden = !editing;
   const names = { cash: '💵 Cash', card: '💳 Card', gcash: '📱 GCash / Maya', qrpay: '▦ QR Pay' };
   $('.methods').innerHTML = till.methods.map(v => `<button data-act="method" data-v="${v}" class="${v === $('#pay').value ? 'on' : ''}">${names[v]}</button>`).join('');
@@ -135,19 +136,21 @@ async function pay() {
 }
 async function hold() {
   if (!cart.length) return;
-  if (!$('#cname').value.trim()) { $('#cname').focus(); throw new Error('Enter the customer name for the ticket'); }
-  const body = { name: $('#cname').value.trim(), orderType: $('#ctype').value, items: cart, hold: true, member: card().member };
+  if (!credit && !$('#cname').value.trim()) { $('#cname').focus(); throw new Error('Enter the customer name for the ticket'); }
+  const body = { name: credit?.name || $('#cname').value.trim(), orderType: $('#ctype').value, items: cart, hold: true, ticketId: credit?.id || null, member: card().member };
   let p = load('nl-pending', {});
   if (p.body !== JSON.stringify(body)) p = { body: JSON.stringify(body), key: crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ Math.random() * 16 >> c / 4).toString(16)) };
   keep('nl-pending', p);
   const out = await api('/api/staff/pos', body, { 'Idempotency-Key': p.key });
   keep('nl-pending', {}); cart = []; clearPanel(); renderCart();
-  notify('success', `Ticket ${out.queueNumber} saved`, 'Open it from the list to add items or take payment.');
+  notify('success', credit ? `Added to ${credit.number}` : 'Ticket opened', `Order ${out.queueNumber} sent to the barista`);
+  if (credit) { const id = credit.id; credit = null; renderCart(); location.hash = 'ticket/' + id; }
   await loadQueue();
 }
 // Shows the congratulations on the customer screen. Automatic ones wait until no order is on it.
 async function congratulate(code) {
   if (!code && cart.length) return;
+  if (window.posCfg && !posCfg.celebrations) return;
   const c = await api('/api/staff/celebrate', { code: code || null }).catch(() => null);
   if (c) { screen2.postMessage({ type: 'tier', ...c }); notify('alert', `${c.name} reached ${c.tier.name}`, 'Shown on the customer screen'); }
 }
@@ -174,6 +177,7 @@ Object.assign(acts, {
     if (price) { cart.push({ custom: { name, price: Number(price) }, quantity: 1, note: '' }); renderCart(); }
   },
   void: () => {
+    if (credit) { credit = null; cart = []; clearPanel(); return renderCart(); }
     if (editing) return closeEdit();
     if (cart.length && confirm('Clear this ticket?')) { cart = []; clearPanel(); renderCart(); }
   },
@@ -181,32 +185,30 @@ Object.assign(acts, {
 });
 
 function drawQueue() {
-  $('#queue').innerHTML = waiting.length ? `<div class="sites"><b>Open tickets and site orders (${waiting.length})</b><div>${waiting.map(o =>
+  $('#queue').innerHTML = waiting.length ? `<div class="sites"><b>Site orders to pay (${waiting.length})</b><div>${waiting.map(o =>
     `<button class="${editing?.id === o.id ? 'on' : ''}" data-act="openOrder" data-id="${esc(o.id)}"><b>${esc(o.queueNumber)}</b> · ${money(o.total)}<small>${esc([o.point, o.customerName].filter(Boolean).join(' · ') || (o.tab ? 'Ticket' : 'QR order'))}</small></button>`).join('')}</div></div>` : '';
 }
 async function loadQueue() {
   try {
-    waiting = (await api('/api/staff/orders')).filter(o => !o.paid && ['awaiting_confirmation', 'confirmed', ...(o.tab ? ['preparing', 'ready'] : [])].includes(o.status));
+    waiting = (await api('/api/staff/orders')).filter(o => !o.paid && !o.ticketId && ['awaiting_confirmation', 'confirmed', ...(o.tab ? ['preparing', 'ready'] : [])].includes(o.status));
     congratulate();
     if (editing && !waiting.some(o => o.id === editing.id)) { toast(`Order ${editing.number} was handled elsewhere`); closeEdit(); }
     drawQueue();
     const p = await api('/api/staff/print-status');
     $('#printer').textContent = p.stuck ? `▲ ${p.stuck} not printed` : '● Connected';
     $('#printer').className = p.stuck ? 'bad' : ''; $('#printer').title = p.error || '';
-  } catch (e) { if (e.status === 401) location.href = 'manage.html'; else { $('#printer').textContent = '○ Offline'; $('#printer').className = 'bad'; } }
+  } catch (e) { if (e.status === 401) location.href = 'pos-login.html'; else { $('#printer').textContent = '○ Offline'; $('#printer').className = 'bad'; } }
 }
 $('#q').addEventListener('keydown', e => {
   const o = e.key === 'Enter' && waiting.find(x => x.queueNumber.toLowerCase() === $('#q').value.trim().toLowerCase());
   if (o) { $('#q').value = ''; openOrder(o.id); renderMenu(); }
 });
-$('#lock').addEventListener('click', async () => { await api('/api/staff/logout', {}).catch(() => {}); location.href = 'manage.html'; });
 const clock = () => $('#time').textContent = new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 clock(); setInterval(clock, 15000);
-api('/api/staff/me').then(u => $('#cashier').textContent = 'Cashier: ' + u.name).catch(() => {});
 // shop.js loads the menu; finish setting up once it has arrived.
 const ready = setInterval(() => {
   if (!menu.length) return;
-  clearInterval(ready); cat = 'All'; vat = Number(shop.vatRate) || 0; loadTill(); $('#shopname').textContent = shop.name; renderMenu(); renderCart();
+  clearInterval(ready); cat = 'All'; vat = Number(shop.vatRate) || 0; loadTill(); $('#shopname').textContent = 'Register · ' + shop.name; renderMenu(); renderCart();
 }, 100);
 const live = new EventSource('/api/staff/events');
 live.onmessage = live.onopen = loadQueue;

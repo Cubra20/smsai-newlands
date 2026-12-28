@@ -57,9 +57,10 @@ async function discount(c, user, id, key) {
 const drawer = (c, id) => c.query("update print_jobs set drawer=true where order_id=$1 and kind='receipt' and status='pending'", [id]);
 
 async function openOrder(c, user, id, revision) {
-  const o = (await c.query('select status,paid_at,revision,total,tab from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
+  const o = (await c.query('select status,paid_at,revision,total,tab,ticket_id from orders where id=$1 and shop_id=$2 for update', [id, user.shop_id])).rows[0];
   if (!o) throw fail(404, 'Order not found');
   if (o.paid_at || !['awaiting_confirmation', 'confirmed', ...(o.tab ? ['preparing', 'ready'] : [])].includes(o.status)) throw fail(409, 'This order is already paid or being made');
+  if (o.ticket_id) throw fail(409, 'This order belongs to a ticket. Settle the ticket instead.');
   if (o.revision !== revision) throw fail(409, 'Someone else changed this order. Open it again.');
   return o;
 }
@@ -127,7 +128,18 @@ async function createOrder(shopId, key, body, counter) {
     if (body.smsOptIn && body.mobile) await c.query('update orders set sms_opt_in=true where id=$1', [id]);
     let off = 0;
     if (counter?.hold) {
-      await c.query("update orders set source='counter',tab=true,status='confirmed' where id=$1", [id]);
+      const [cfg] = (await c.query('select pos from shops where id=$1', [shopId])).rows;
+      if (!cfg.pos.tickets) throw fail(409, 'Pay-later tickets are switched off');
+      let ticketId = counter.ticketId;
+      if (ticketId) {
+        const t = (await c.query('select status from tickets where id=$1 and shop_id=$2 for update', [ticketId, shopId])).rows[0];
+        if (t?.status !== 'open') throw fail(409, 'That ticket is closed');
+      } else {
+        ticketId = crypto.randomUUID();
+        await c.query('insert into tickets(id,shop_id,name,point) values($1,$2,$3,$4)', [ticketId, shopId, body.name, point?.label]);
+      }
+      await c.query("update orders set source='counter',tab=true,status='confirmed',ticket_id=$2 where id=$1", [id, ticketId]);
+      if (cfg.pos.autoStatement) await c.query("insert into print_jobs(shop_id,ticket_id,kind) select id,$2,'receipt' from shops where id=$1 and (print_config->'receipt'->>'enabled')::boolean", [shopId, ticketId]);
       await c.query("insert into order_status_history(order_id,status,actor,reason) values($1,'confirmed',$2,'Ticket opened')", [id, counter.userId]);
       await queuePrint(c, shopId, id, ['kitchen']);
     }
@@ -151,7 +163,7 @@ async function setStatus(user, id, status, reason) {
     if (!o) throw fail(404, 'Order not found');
     if (o.status === status) return { status, unchanged: true };
     if (!NEXT[o.status]?.includes(status)) throw fail(409, `Cannot change ${o.status} to ${status}`);
-    if (!o.paid_at && ((status === 'preparing' && !o.tab) || status === 'completed')) throw fail(409, 'Take payment at the counter first');
+    if (!o.paid_at && (status === 'preparing' || status === 'completed') && !o.tab) throw fail(409, 'Take payment at the counter first');
     if (status === 'cancelled' && user.role === 'staff') throw fail(403, 'Only a manager or admin can cancel');
     if (['rejected', 'cancelled'].includes(status)) {
       if (!reason) throw fail(400, 'A reason is required');

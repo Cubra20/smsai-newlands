@@ -165,8 +165,8 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   });
 
   app.post('/api/staff/pos', auth(), async (req, res) => {
-    const { payment, discount, items, member, redeem, hold, ...rest } = req.body;
-    const card = { member: z.string().max(20).nullable().default(null).parse(member), redeem: redeem === true, hold: hold === true };
+    const { payment, discount, items, member, redeem, hold, ticketId, ...rest } = req.body;
+    const card = { member: z.string().max(20).nullable().default(null).parse(member), redeem: redeem === true, hold: hold === true, ticketId: z.string().uuid().nullable().default(null).parse(ticketId) };
     if (card.hold && !String(rest.name || '').trim()) throw fail(400, 'Enter a name for the ticket');
     const order = { ...Order.omit({ items: true }).parse(rest), items: StaffItems.parse(items) };
     const out = await createOrder(req.user.shop_id, z.string().uuid().parse(req.get('Idempotency-Key')), order,
@@ -243,7 +243,10 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
     const sid = crypto.randomBytes(32).toString('base64url');
     await pool.query('delete from staff_sessions where expires_at<now()');
     await pool.query("insert into staff_sessions values($1,$2,now()+interval '10 hours')", [sha(sid), u.id]);
-    res.cookie('sid', sid, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 36e6 });
+    const opts = { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production' };
+    res.cookie('sid', sid, { ...opts, maxAge: 36e6 });
+    // Marks this device as a shop counter, which allows PIN sign-in on it.
+    if (u.role !== 'staff') res.cookie('term', require('./pos').hmac('terminal:1'), { ...opts, maxAge: 180 * 864e5 });
     res.json({ name: u.name, role: u.role });
   });
   app.post('/api/staff/logout', auth(), async (req, res) => {
@@ -252,7 +255,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   });
   app.get('/api/staff/me', auth(), (req, res) => res.json({ name: req.user.name, role: req.user.role }));
   app.get('/api/staff/orders', auth(), async (req, res) => {
-    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",source,payment_method "payment",revision,tab,paid_at is not null paid,order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
+    const { rows } = await pool.query(`select id,queue_number "queueNumber",customer_name "customerName",point_label "point",source,payment_method "payment",revision,tab,ticket_id "ticketId",paid_at is not null paid,order_type "orderType",note,total,status,created_at "createdAt", ${ITEMS}
       from orders o where shop_id=$1 and (status not in('completed','rejected','cancelled') or created_at>now()-interval '24 hours') order by created_at limit 300`, [req.user.shop_id]);
     res.json(rows);
   });
@@ -291,6 +294,7 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
       : `insert into ${table}(${cols}) values(${cols.map((_, i) => '$' + (i + 1))}) returning *`;
     res.status(rowId ? 200 : 201).json((await pool.query(sql, rowId ? [...vals, rowId] : vals)).rows[0]);
   };
+  require('./pos').routes(app, auth, limit, changed);
   require('./admin')(app, auth, supa);
   app.post('/api/admin/:table', boss, save);
   app.patch('/api/admin/:table/:id', boss, save);
@@ -304,9 +308,9 @@ module.exports = function createApp({ login = supabaseLogin, supa = supabase, mo
   // Serve only the website's own files, never the project folder.
   const root = path.join(__dirname, '..');
   const WEB = ['index.html', 'menu.html', 'story.html', 'locations.html', 'events.html', 'contact.html', 'loyalty.html', 'splash.js', 'order.html', 'order.js', 'order.css', 'track.html', 'site.css', 'site.js', 'content.js', 'sw.js', 'manifest.webmanifest'];
-  const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js', 'register.js', 'poster.html'];
+  const STAFF = ['manage.html', 'admin.html', 'pos.html', 'display.html', 'staff.js', 'admin.js', 'pos.js', 'register.js', 'poster.html', 'posapp.js', 'pos-login.html', 'admin-login.html', 'login.js', 'login.css'];
   const BOTH = ['style.css', 'app.css', 'theme.css', 'ui.css', 'toast.js', 'celebrate.js', 'shop.js'];
-  if (mode === 'staff') app.get(['/', '/index.html'], (req, res) => res.redirect('/manage.html'));
+  if (mode === 'staff') app.get(['/', '/index.html'], (req, res) => res.redirect('/pos-login.html'));
   for (const f of [...BOTH, ...(mode !== 'staff' ? WEB : []), ...(mode !== 'web' ? STAFF : [])])
     app.get(f === 'index.html' ? ['/', '/index.html'] : '/' + f, (req, res) => res.sendFile(path.join(root, f)));
   // The photo folder may be spelled Images or images: hosted servers treat those as different.

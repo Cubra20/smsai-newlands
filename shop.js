@@ -149,8 +149,8 @@ if (POS) {
   // Browsers only open a window after a click, so the customer screen opens on the first one.
   let opened = false;
   const openScreen = () => { opened = !!window.open('display.html', 'nl-display', 'width=900,height=700'); if (!opened) toast('Allow pop-ups to open the customer screen'); };
-  document.addEventListener('click', e => { if (!opened || e.target.closest('#screenbtn')) openScreen(); });
-  fetch('/api/staff/me').then(r => { if (!r.ok) location.href = 'manage.html'; });
+  document.addEventListener('click', e => { if (e.target.closest('#screenbtn') || (!opened && window.posCfg?.secondScreen)) openScreen(); });
+  fetch('/api/staff/me').then(r => { if (!r.ok) location.href = 'pos-login.html'; });
 }
 if (page === 'order') {
   $('#drawer .dh').innerHTML = '<button class="tl" data-act="drawer" aria-label="Back to menu">←</button><h3>Your Order</h3><button class="tl" data-act="clear">Clear cart</button>';
