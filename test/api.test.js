@@ -204,6 +204,7 @@ test('order flow', async t => {
   await admin('PATCH', '/products/' + latte.id, { name: 'Latte Uno' });
   assert.ok((await call('GET', '/api/shops/1/menu')).body.products.some(p => p.name === 'Latte Uno'), 'cache dropped after a write');
   assert.ok((await pool.query("select 1 from pg_indexes where indexname='order_items_order'")).rowCount);
+  for (const f of ['/offline.js', '/manifest-pos.webmanifest', '/icons/pos-192.png']) assert.equal((await fetch(`http://localhost:${server.address().port}${f}`)).status, 200, f);
   const report = await admin('GET', '/reports?from=2000-01-01&to=2100-01-01');
   assert.ok(report.body.days[0].completed >= 1);
 });

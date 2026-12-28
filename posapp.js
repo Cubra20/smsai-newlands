@@ -171,7 +171,7 @@ pane.addEventListener('click', async e => {
 pane.addEventListener('input', e => { if (e.target.id === 'find2') { search = e.target.value.toLowerCase(); pageNo = 1; grid(); } });
 const nav = off => { document.body.classList.toggle('nav-off', off); $('#navbtn').setAttribute('aria-expanded', !off); try { localStorage.setItem('nl-pos-nav', off ? '1' : ''); } catch {} };
 $('#navbtn').addEventListener('click', () => nav(!document.body.classList.contains('nav-off')));
-const leave = async () => { await call('/api/staff/logout', 'POST', {}).catch(() => {}); location.href = 'pos-login.html'; };
+const leave = async () => { await call('/api/staff/logout', 'POST', {}).catch(() => {}); await window.caches?.delete('nl-pos-v1'); location.href = 'pos-login.html'; };
 $('#lock').addEventListener('click', leave); $('#signout').addEventListener('click', leave);
 addEventListener('hashchange', route);
 // Refresh the queue and ticket list while they are open.
